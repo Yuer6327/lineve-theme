@@ -1,0 +1,221 @@
+---
+interface Props {
+    slug: string;
+    title: string;
+    url: string;
+    class?: string;
+}
+
+const { slug, title, url } = Astro.props;
+const className = Astro.props.class || "";
+---
+
+<div class:list={["readlater-container", className]}>
+    <button
+        id="read-later-btn"
+        class="readlater-btn post-action"
+        data-slug={slug}
+        data-title={title}
+        data-url={url}
+        aria-label="稍后再读"
+    >
+        <span class="readlater-label readlater-label-default">稍后读</span>
+        <span class="readlater-label readlater-label-saved">已存</span>
+    </button>
+</div>
+
+<script is:inline>
+(function() {
+    // ---- ReadLaterStore (global, shared with sidebar widget) ----
+    if (!window.ReadLaterStore) {
+        var STORE_KEY = 'readLater';
+        var MAX_ITEMS = 20;
+
+        window.ReadLaterStore = {
+            getList: function() {
+                try { return JSON.parse(localStorage.getItem(STORE_KEY)) || []; } catch(e) { return []; }
+            },
+            saveList: function(list) {
+                try { if (list.length > MAX_ITEMS) list = list.slice(0, MAX_ITEMS); localStorage.setItem(STORE_KEY, JSON.stringify(list)); } catch(e) {}
+            },
+            has: function(slug) {
+                return this.getList().some(function(item) { return item.slug === slug; });
+            },
+            add: function(item) {
+                var list = this.getList().filter(function(i) { return i.slug !== item.slug; });
+                list.unshift({ slug: item.slug, title: item.title, url: item.url, addedAt: Date.now() });
+                this.saveList(list);
+            },
+            remove: function(slug) {
+                var list = this.getList().filter(function(i) { return i.slug !== slug; });
+                this.saveList(list);
+            },
+            renderButton: function() {
+                var btn = document.getElementById('read-later-btn');
+                if (!btn) return;
+                var slug = btn.dataset.slug;
+                if (!slug) return;
+                if (this.has(slug)) { btn.classList.add('saved'); btn.setAttribute('aria-label', '移除稍后再读'); }
+                else { btn.classList.remove('saved'); btn.setAttribute('aria-label', '加入稍后再读'); }
+            },
+            renderSidebar: function() {
+                var listEl = document.getElementById('read-later-list');
+                var emptyEl = document.getElementById('read-later-empty');
+                if (!listEl) return;
+                var items = this.getList();
+                function timeAgo(ts) {
+                    var s = Math.floor((Date.now() - ts) / 1000);
+                    if (s < 60) return '刚刚';
+                    var m = Math.floor(s / 60);
+                    if (m < 60) return m + '分钟前';
+                    var h = Math.floor(m / 60);
+                    if (h < 24) return h + '小时前';
+                    var d = Math.floor(h / 24);
+                    if (d < 30) return d + '天前';
+                    return Math.floor(d / 30) + '个月前';
+                }
+                if (items.length === 0) {
+                    listEl.innerHTML = '';
+                    if (emptyEl) emptyEl.classList.remove('hidden');
+                    return;
+                }
+                if (emptyEl) emptyEl.classList.add('hidden');
+                listEl.innerHTML = items.map(function(item) {
+                    return '<a href="' + item.url + '" data-slug="' + item.slug + '" ' +
+                        'class="read-later-item">' +
+                        '<span class="read-later-title">' + item.title.replace(/</g, '&lt;') + '</span>' +
+                        '<span class="read-later-time">' + timeAgo(item.addedAt) + '</span>' +
+                        '</a>';
+                }).join('');
+            },
+            pulseReadLaterCard: function() {
+                var widget = document.querySelector('widget-layout[data-id="read-later"]');
+                if (!widget) return;
+                widget.classList.add('readlater-pulse');
+                setTimeout(function() { widget.classList.remove('readlater-pulse'); }, 800);
+            }
+        };
+    }
+
+    // ---- Prepare clone (original content STAYS visible, clone overlays on top) ----
+    function prepareFallClone() {
+        var contentEl = document.getElementById('content-wrapper');
+        if (!contentEl) return null;
+        var rect = contentEl.getBoundingClientRect();
+        var clone = contentEl.cloneNode(true);
+        clone.removeAttribute('id');
+        clone.style.cssText = 'position:fixed;left:' + rect.left + 'px;top:' + rect.top + 'px;' +
+            'width:' + rect.width + 'px;height:' + rect.height + 'px;' +
+            'z-index:60;margin:0;overflow:hidden;pointer-events:none;' +
+            'will-change:transform,opacity;transform-origin:center center;' +
+            'opacity:1;animation:none;';
+        document.body.appendChild(clone);
+        // Do NOT hide original — clone covers it, no blank flash
+        return { clone: clone, contentEl: contentEl };
+    }
+
+    // ---- Animate clone + navigate via Swup (state stays in sync) ----
+    function animateFallClone(state, callback) {
+        var clone = state.clone;
+
+        requestAnimationFrame(function() {
+            requestAnimationFrame(function() {
+                clone.style.transition = 'transform 1s cubic-bezier(0.4, 0, 1, 1), opacity 1s ease-in';
+                clone.style.transform = 'translateY(120vh) scale(0.3)';
+                clone.style.opacity = '0';
+            });
+        });
+
+        function onDone() {
+            if (clone.parentNode) clone.remove();
+            callback();
+        }
+        clone.addEventListener('transitionend', onDone);
+        setTimeout(onDone, 1500);
+
+        // Navigate via Swup — keeps internal state + click handlers intact
+        setTimeout(function() {
+            if (window.swup && window.swup.navigate) {
+                window.swup.navigate('/');
+            } else {
+                window.location.href = '/';
+            }
+        }, 200);
+    }
+
+    // ---- Button click handler ----
+    function initReadLaterButton() {
+        var btn = document.getElementById('read-later-btn');
+        if (!btn || btn.dataset.initialized === 'true') return;
+        btn.dataset.initialized = 'true';
+
+        window.ReadLaterStore.renderButton();
+
+        btn.addEventListener('click', function() {
+            if (btn.dataset.animating === 'true') return;
+
+            var slug = btn.dataset.slug;
+            var title = btn.dataset.title;
+            var postUrl = btn.dataset.url;
+
+            var wasSaved = window.ReadLaterStore.has(slug);
+            if (wasSaved) {
+                window.ReadLaterStore.remove(slug);
+                window.ReadLaterStore.renderButton();
+                window.ReadLaterStore.renderSidebar();
+                return;
+            }
+
+            // 1. Clone FIRST — captures current page state before any DOM updates
+            btn.dataset.animating = 'true';
+            var fallState = prepareFallClone();
+            if (!fallState) { btn.dataset.animating = 'false'; return; }
+
+            // 2. Update localStorage + DOM AFTER clone (hidden behind clone, user can't see)
+            window.ReadLaterStore.add({ slug: slug, title: title, url: postUrl });
+            window.ReadLaterStore.renderButton();
+            window.ReadLaterStore.renderSidebar();
+
+            // 3. Animate clone + fetch homepage
+            animateFallClone(fallState, function() {
+                btn.dataset.animating = 'false';
+            });
+        });
+    }
+
+    // ---- Swup integration ----
+    function setupReadLaterSwup() {
+        if (window.__readLaterSwupRegistered) return;
+        window.__readLaterSwupRegistered = true;
+
+        var setup = function() {
+            window.swup.hooks.on('page:view', function() {
+                setTimeout(function() {
+                    if (window.ReadLaterStore) {
+                        window.ReadLaterStore.renderButton();
+                        window.ReadLaterStore.renderSidebar();
+                    }
+                    initReadLaterButton();
+                }, 50);
+            });
+        };
+
+        if (window.swup && window.swup.hooks) {
+            setup();
+        } else {
+            document.addEventListener('swup:enable', setup);
+        }
+    }
+
+    // ---- Init ----
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', function() {
+            initReadLaterButton();
+            setupReadLaterSwup();
+        });
+    } else {
+        initReadLaterButton();
+        setupReadLaterSwup();
+    }
+})();
+</script>

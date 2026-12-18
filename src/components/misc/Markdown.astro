@@ -1,0 +1,51 @@
+---
+import "@fontsource-variable/jetbrains-mono";
+import "@fontsource-variable/jetbrains-mono/wght-italic.css";
+
+interface Props {
+	class: string;
+}
+const className = Astro.props.class;
+---
+<div data-pagefind-body class={`prose custom-md ${className}`}>
+    <!--<div class="prose dark:prose-invert max-w-none custom-md">-->
+    <!--<div class="max-w-none custom-md">-->
+    <slot/>
+</div>
+
+<script>
+// window 级守卫：本脚本是内联 module，SwupScriptsPlugin 每次切页都会克隆重执行，
+// 不守卫会让 document 级点击监听随切页累积——复制按钮单次点击会触发 N 次写剪贴板
+// （2026-11 审查 R4-A）。委托监听绑定一次即可，目标元素随文章页 DOM 自然进出。
+if (!(window as any).__mdCopyDelegated) {
+	(window as any).__mdCopyDelegated = true;
+
+document.addEventListener("click", function (e: MouseEvent) {
+    const target = e.target as Element | null;
+    if (target && target.classList.contains("copy-btn")) {
+        const preEle = target.closest("pre");
+        const codeEle = preEle?.querySelector("code");
+        const code = Array.from(codeEle?.querySelectorAll(".code:not(summary *)") ?? [])
+            .map(el => el.textContent)
+            .map(t => t === "\n" ? "" : t)
+            .join("\n");
+        // 失败（无头 / 未聚焦 / 权限拒绝）不抛未捕获 Promise rejection；按钮表现不变
+        navigator.clipboard.writeText(code).catch(() => {});
+
+        const timeoutId = target.getAttribute("data-timeout-id");
+        if (timeoutId) {
+            clearTimeout(parseInt(timeoutId));
+        }
+
+        target.classList.add("success");
+
+        // 设置新的timeout并保存ID到按钮的自定义属性中
+        const newTimeoutId = setTimeout(() => {
+            target.classList.remove("success");
+        }, 1000);
+
+        target.setAttribute("data-timeout-id", newTimeoutId.toString());
+    }
+});
+}
+</script>

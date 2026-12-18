@@ -1,0 +1,38 @@
+---
+import { getEntry, render } from "astro:content";
+import FriendLinkCard from "@components/misc/FriendLinkCard.astro";
+import Markdown from "@components/misc/Markdown.astro";
+import MainGridLayout from "../layouts/MainGridLayout.astro";
+import { friendLinks } from "../config/links";
+
+const linksPost = await getEntry("spec", "links");
+
+if (!linksPost) {
+  throw new Error("Links page content not found");
+}
+
+const { Content } = await render(linksPost);
+---
+<MainGridLayout title="友链" description="友情链接">
+    <header class="page-head">
+        <h1>友链</h1>
+    </header>
+    <div class="page-body">
+        {friendLinks.length > 0 && (
+            <div class="friend-list">
+                {friendLinks.map((link) => (
+                    <FriendLinkCard
+                        name={link.name}
+                        url={link.url}
+                        description={link.description}
+                        avatar={link.avatar}
+                    />
+                ))}
+            </div>
+        )}
+
+        <Markdown class="page-prose">
+            <Content />
+        </Markdown>
+    </div>
+</MainGridLayout>

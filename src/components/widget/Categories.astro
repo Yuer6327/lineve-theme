@@ -1,0 +1,134 @@
+---
+import { Icon } from "astro-icon/components";
+import I18nKey from "../../i18n/i18nKey";
+import { i18n } from "../../i18n/translation";
+import { getCategoryList } from "../../utils/content-utils";
+import ButtonLink from "../control/ButtonLink.astro";
+import WidgetLayout from "./WidgetLayout.astro";
+
+const categories = await getCategoryList();
+---
+
+<WidgetLayout name={i18n(I18nKey.categories)} id="categories" isCollapsed={false}>
+    <ul class="side-cats">
+        {categories.map((c) =>
+            <li data-category-feed data-feed-url={`${Astro.site ?? ""}rss/${encodeURIComponent(c.name.trim())}.xml`}>
+                <ButtonLink
+                    url={c.url}
+                    badge={String(c.count)}
+                    label={`查看所有属于 ${c.name.trim()} 分类的文章`}
+                >
+                    {c.name.trim()}
+                    <span slot="after-badge" data-feed-copy-btn
+                          aria-label={`复制 ${c.name.trim()} 分类的 RSS 地址`}
+                          title={`RSS · ${c.name.trim()}`}
+                          class="side-cat-feed">
+                        <Icon name="fa6-solid:rss" />
+                    </span>
+                </ButtonLink>
+            </li>
+        )}
+    </ul>
+</WidgetLayout>
+
+<script>
+    function initCategoryFeedCopy(root: Document | HTMLElement = document) {
+        root.querySelectorAll<HTMLElement>("[data-category-feed]").forEach((row) => {
+            if (row.dataset.feedCopyInitialized === "true") return;
+            row.dataset.feedCopyInitialized = "true";
+
+            const btn = row.querySelector<HTMLElement>("[data-feed-copy-btn]");
+            const feedUrl = row.dataset.feedUrl;
+            if (!btn || !feedUrl) return;
+
+            let toast: HTMLSpanElement | null = null;
+
+            const showCopied = () => {
+                if (!toast) {
+                    toast = document.createElement("span");
+                    toast.textContent = "已复制";
+                    toast.className = "category-feed-toast";
+                    document.body.appendChild(toast);
+                }
+                // 以按钮为锚点：正上方居中（fixed 定位不受侧栏 overflow-hidden 裁剪）
+                const rect = btn.getBoundingClientRect();
+                toast.style.left = `${rect.left + rect.width / 2}px`;
+                toast.style.top = `${rect.top - 6}px`;
+                toast.classList.remove("category-feed-toast-hide");
+                requestAnimationFrame(() => {
+                    toast!.classList.add("category-feed-toast-show");
+                });
+                setTimeout(() => {
+                    toast!.classList.remove("category-feed-toast-show");
+                    toast!.classList.add("category-feed-toast-hide");
+                }, 1200);
+            };
+
+            btn.addEventListener("click", async (e) => {
+                // 阻止冒泡到外层分类链接
+                e.preventDefault();
+                e.stopPropagation();
+
+                try {
+                    await navigator.clipboard.writeText(feedUrl);
+                } catch {
+                    // 剪贴板 API 不可用时回退到 execCommand
+                    const ta = document.createElement("textarea");
+                    ta.value = feedUrl;
+                    ta.style.position = "fixed";
+                    ta.style.opacity = "0";
+                    document.body.appendChild(ta);
+                    ta.select();
+                    document.execCommand("copy");
+                    ta.remove();
+                }
+
+                showCopied();
+            });
+        });
+    }
+
+    initCategoryFeedCopy();
+
+    // Swup 页面切换后重新初始化
+    // window 级守卫：内联 module 随切页重执行，否则 page:view 钩子与 swup:enable
+    // 监听随切页累积（initCategoryFeedCopy 自身有行级守卫，仅冗余，2026-11 审查 R4-A）
+    const setup = () => {
+        window.swup.hooks.on("page:view", () => initCategoryFeedCopy());
+    };
+    if (!(window as any).__categoryFeedSwupBound) {
+        (window as any).__categoryFeedSwupBound = true;
+        if (window?.swup?.hooks) {
+            setup();
+        } else {
+            document.addEventListener("swup:enable", setup);
+        }
+    }
+</script>
+
+<style is:global>
+    .category-feed-toast {
+        position: fixed;
+        transform: translate(-50%, -100%);
+        white-space: nowrap;
+        z-index: 9999;
+        pointer-events: none;
+        padding: 6px 10px;
+        border: 1px solid var(--line);
+        border-radius: 0;
+        background: var(--paper);
+        color: var(--ink);
+        box-shadow: none;
+        font: 400 11px/1.4 var(--font-ui);
+        opacity: 0;
+        transition: opacity 150ms ease-out, transform 150ms ease-out;
+    }
+    .category-feed-toast-show {
+        opacity: 1;
+        transform: translate(-50%, -100%) translateY(0);
+    }
+    .category-feed-toast-hide {
+        opacity: 0;
+        transform: translate(-50%, -100%) translateY(0.25rem);
+    }
+</style>

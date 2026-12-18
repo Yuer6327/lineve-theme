@@ -1,0 +1,628 @@
+---
+import { weatherConfig } from "../../config";
+import I18nKey from "../../i18n/i18nKey";
+import { i18n } from "../../i18n/translation";
+import WidgetLayout from "./WidgetLayout.astro";
+---
+
+<WidgetLayout name={i18n(I18nKey.weather)} id="weather">
+    <div id="weather-content" data-auto-locate={String(weatherConfig.autoLocate)}>
+        <div id="weather-loading" class:list={["side-sub", { hidden: !weatherConfig.autoLocate }]}>加载中…</div>
+        <div id="weather-display" class="hidden">
+            <div class="side-weather">
+                <div id="weather-icon-wrap" class="side-weather-icon"></div>
+                <div>
+                    <div id="weather-temp" class="side-weather-temp">--°C</div>
+                    <div id="weather-desc" class="side-sub">--</div>
+                </div>
+            </div>
+            <div class="side-sub side-weather-facts">
+                湿度 <span id="weather-humidity">--%</span> · 风 <span id="weather-wind">-- km/h</span> · 体感 <span id="weather-feels">--°</span>
+            </div>
+            <div class="side-weather-foot">
+                <span id="weather-city" class="side-sub">--</span>
+                <button id="weather-settings-btn" type="button" class="side-quiet-btn" aria-label="设置位置">设置</button>
+            </div>
+            <div id="weather-hint" class="hidden side-sub weather-hint" role="status"></div>
+        </div>
+        <div id="weather-settings" class:list={[{ hidden: weatherConfig.autoLocate }]}>
+            <button id="weather-geolocate-btn" type="button" class="side-btn">
+                精确定位
+            </button>
+            <div class="side-weather-search">
+                <input id="weather-city-input" type="text" placeholder="搜索城市" aria-label="搜索城市" />
+                <div id="weather-suggestions" class="hidden side-suggestions"></div>
+            </div>
+            <div id="weather-error" class="hidden side-error"></div>
+        </div>
+    </div>
+</WidgetLayout>
+
+<!-- 与 Categories/TOC 等其他侧栏一致：用 Astro 处理型 <script>（会被打包成
+     /_astro/*.js 带内容哈希、放进 head 以 type=module 引入），而不是 is:inline。
+     原先是 is:inline，18.1KB 直接内联在每个页面的 HTML 里；由于 Swup 每次切页都会
+     重新拉取 HTML，这份字节每切一次页就要重传一次，且无法被浏览器缓存。
+     外链化后进入 /_astro/*（1 年 immutable），切页零重复传输。
+     注意：模块脚本按 URL 去重，Swup 的 ScriptsPlugin 换页重执行时不会重复注册监听。 -->
+<script>
+// @ts-nocheck
+// 这段天气逻辑是从早期的 is:inline 脚本原样搬过来的（is:inline 不参与 astro check）。
+// 改成处理型 <script> 后会被抽取做 strict 类型检查，于是暴露出 38 处"隐式 any"
+// （函数参数未标注类型、var debounceTimer = null、按数字索引 WMO_ICONS 等）。
+// 这里是自包含的 DOM 脚本、不对外提供类型接口，逐处补注解收益极低且易与实现脱节，
+// 故整体跳过类型检查 —— 与本文件改动前的实际检查强度一致。
+import {
+    chineseCityName,
+    distanceKm,
+    isAscii,
+    locateByIp,
+    readGeoCache,
+    resolveWeatherStart,
+    writeGeoCache,
+} from "../../scripts/weather-geo.ts";
+
+(function() {
+    var CACHE_KEY = "weather_data";
+    // 天气缓存保留 24 小时用于立即显示；超过 30 分钟就在后台静默刷新
+    var CACHE_TTL = 24 * 60 * 60 * 1000;
+    var CACHE_FRESH = 30 * 60 * 1000;
+    var GEOCODING_API = "https://geocoding-api.open-meteo.com/v1/search";
+    var WEATHER_API = "https://api.open-meteo.com/v1/forecast";
+    var WEATHER_TIMEOUT = 8000;
+    var SILENT_GPS_TIMEOUT = 6000;
+    var CLICK_GPS_TIMEOUT = 10000;
+    var DEFAULT_CITY = "当前位置";
+
+    var WMO_ICONS = {
+        0: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 7c-2.76 0-5 2.24-5 5s2.24 5 5 5 5-2.24 5-5-2.24-5-5-5zM2 13h2c.55 0 1-.45 1-1s-.45-1-1-1H2c-.55 0-1 .45-1 1s.45 1 1 1zm18 0h2c.55 0 1-.45 1-1s-.45-1-1-1h-2c-.55 0-1 .45-1 1s.45 1 1 1zM11 2v2c0 .55.45 1 1 1s1-.45 1-1V2c0-.55-.45-1-1-1s-1 .45-1 1zm0 18v2c0 .55.45 1 1 1s1-.45 1-1v-2c0-.55-.45-1-1-1s-1 .45-1 1zM5.99 4.58a.996.996 0 00-1.41 0 .996.996 0 000 1.41l1.06 1.06c.39.39 1.03.39 1.41 0s.39-1.03 0-1.41L5.99 4.58zm12.37 12.37a.996.996 0 00-1.41 0 .996.996 0 000 1.41l1.06 1.06c.39.39 1.03.39 1.41 0a.996.996 0 000-1.41l-1.06-1.06zm1.06-10.96a.996.996 0 000-1.41.996.996 0 00-1.41 0l-1.06 1.06c-.39.39-.39 1.03 0 1.41s1.03.39 1.41 0l1.06-1.06zM7.05 18.36c.39-.39.39-1.03 0-1.41a.996.996 0 00-1.41 0l-1.06 1.06c-.39.39-.39 1.03 0 1.41s1.03.39 1.41 0l1.06-1.06z"/></svg>',
+        1: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 7c-2.76 0-5 2.24-5 5s2.24 5 5 5 5-2.24 5-5-2.24-5-5-5zM2 13h2c.55 0 1-.45 1-1s-.45-1-1-1H2c-.55 0-1 .45-1 1s.45 1 1 1zm18 0h2c.55 0 1-.45 1-1s-.45-1-1-1h-2c-.55 0-1 .45-1 1s.45 1 1 1zM11 2v2c0 .55.45 1 1 1s1-.45 1-1V2c0-.55-.45-1-1-1s-1 .45-1 1zm0 18v2c0 .55.45 1 1 1s1-.45 1-1v-2c0-.55-.45-1-1-1s-1 .45-1 1z"/></svg>',
+        2: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M19.35 10.04A7.49 7.49 0 0012 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 000 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96z"/></svg>',
+        3: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M19.35 10.04A7.49 7.49 0 0012 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 000 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96z"/></svg>',
+        45: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M19.35 10.04A7.49 7.49 0 0012 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 000 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM14 13v4h-4v-4H7l5-5 5 5h-3z"/></svg>',
+        48: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M19.35 10.04A7.49 7.49 0 0012 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 000 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96z"/></svg>',
+        51: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M19.35 10.04A7.49 7.49 0 0012 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 000 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zm-7 5.5h-2V17h2v-1.5zm0-3h-2V14h2v-1.5zm0-3h-2V11h2V9.5z"/></svg>',
+        53: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M19.35 10.04A7.49 7.49 0 0012 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 000 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zm-5.5 4h-3V17h3v-1.46zm0-3h-3V14h3v-1.46z"/></svg>',
+        55: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M19.35 10.04A7.49 7.49 0 0012 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 000 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zm-5 3.5h-4V17h4v-1.46zm0-3h-4V14h4v-1.46z"/></svg>',
+        61: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M19.35 10.04A7.49 7.49 0 0012 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 000 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zm-7 5c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3z"/></svg>',
+        63: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M19.35 10.04A7.49 7.49 0 0012 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 000 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zm-4 3.5h-3V17h3v-1.46zm0-3h-3V14h3v-1.46z"/></svg>',
+        65: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M19.35 10.04A7.49 7.49 0 0012 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 000 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zm-5 3.5h-4V17h4v-1.46zm0-3h-4V14h4v-1.46zm0-3h-4V11h4V9.54z"/></svg>',
+        66: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M19.35 10.04A7.49 7.49 0 0012 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 000 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96z"/></svg>',
+        67: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M19.35 10.04A7.49 7.49 0 0012 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 000 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96z"/></svg>',
+        71: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M19.35 10.04A7.49 7.49 0 0012 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 000 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zm-3 4.5a1.5 1.5 0 110-3 1.5 1.5 0 010 3zm-3 0a1.5 1.5 0 110-3 1.5 1.5 0 010 3z"/></svg>',
+        73: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M19.35 10.04A7.49 7.49 0 0012 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 000 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zm-4 4.5a1.5 1.5 0 110-3 1.5 1.5 0 010 3zm-3 0a1.5 1.5 0 110-3 1.5 1.5 0 010 3z"/></svg>',
+        75: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M19.35 10.04A7.49 7.49 0 0012 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 000 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zm-5 4.5a1.5 1.5 0 110-3 1.5 1.5 0 010 3zm-3 0a1.5 1.5 0 110-3 1.5 1.5 0 010 3zm-3 0a1.5 1.5 0 110-3 1.5 1.5 0 010 3z"/></svg>',
+        77: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M19.35 10.04A7.49 7.49 0 0012 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 000 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zm-6 3a2 2 0 110-4 2 2 0 010 4zm3 0a2 2 0 110-4 2 2 0 010 4z"/></svg>',
+        80: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M19.35 10.04A7.49 7.49 0 0012 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 000 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96z"/></svg>',
+        81: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M19.35 10.04A7.49 7.49 0 0012 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 000 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96z"/></svg>',
+        82: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M19.35 10.04A7.49 7.49 0 0012 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 000 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96z"/></svg>',
+        85: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M19.35 10.04A7.49 7.49 0 0012 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 000 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zm-5 3.5a1.5 1.5 0 110-3 1.5 1.5 0 010 3zm-3 0a1.5 1.5 0 110-3 1.5 1.5 0 010 3z"/></svg>',
+        86: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M19.35 10.04A7.49 7.49 0 0012 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 000 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96z"/></svg>',
+        95: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M19.35 10.04A7.49 7.49 0 0012 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 000 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96z"/></svg>',
+        96: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M19.35 10.04A7.49 7.49 0 0012 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 000 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96z"/></svg>',
+        99: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M19.35 10.04A7.49 7.49 0 0012 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 000 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96z"/></svg>'
+    };
+
+    var WMO_DESC = {
+        0: "晴天", 1: "大部晴朗", 2: "多云", 3: "阴天",
+        45: "雾", 48: "冻雾",
+        51: "小毛毛雨", 53: "毛毛雨", 55: "大毛毛雨",
+        61: "小雨", 63: "中雨", 65: "大雨",
+        66: "冻雨", 67: "大冻雨",
+        71: "小雪", 73: "中雪", 75: "大雪", 77: "雪粒",
+        80: "阵雨", 81: "中阵雨", 82: "暴阵雨",
+        85: "阵雪", 86: "大阵雪",
+        95: "雷暴", 96: "雷暴冰雹", 99: "强雷暴冰雹"
+    };
+
+    function getWeatherIcon(code) {
+        return WMO_ICONS[code] || WMO_ICONS[3];
+    }
+    function getWeatherDesc(code) {
+        return WMO_DESC[code] || "未知";
+    }
+
+    function isFiniteNumber(v) {
+        return typeof v === "number" && isFinite(v);
+    }
+    function validCoordsLocal(lat, lon) {
+        return isFiniteNumber(lat) && isFiniteNumber(lon) && lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180;
+    }
+
+    function getCachedWeather() {
+        try {
+            var raw = localStorage.getItem(CACHE_KEY);
+            if (!raw) return null;
+            var data = JSON.parse(raw);
+            if (!data || typeof data !== "object") return null;
+            if (!isFiniteNumber(data.timestamp)) return null;
+            var age = Date.now() - data.timestamp;
+            if (!(age >= 0 && age <= CACHE_TTL)) return null;
+            if (!isFiniteNumber(data.temperature) || !isFiniteNumber(data.humidity) || !isFiniteNumber(data.weather_code) ||
+                !isFiniteNumber(data.wind) || !isFiniteNumber(data.feels_like)) return null;
+            var lat = validCoordsLocal(data.lat, data.lon) ? data.lat : NaN;
+            var lon = validCoordsLocal(data.lat, data.lon) ? data.lon : NaN;
+            var city = typeof data.city === "string" && data.city.trim() ? data.city.trim() : DEFAULT_CITY;
+            return {
+                timestamp: data.timestamp,
+                temperature: data.temperature,
+                humidity: data.humidity,
+                weather_code: data.weather_code,
+                wind: data.wind,
+                feels_like: data.feels_like,
+                city: city,
+                lat: lat,
+                lon: lon,
+                fresh: age <= CACHE_FRESH
+            };
+        } catch(e) { return null; }
+    }
+    function setCachedWeather(data) {
+        try {
+            localStorage.setItem(CACHE_KEY, JSON.stringify({
+                timestamp: Date.now(),
+                temperature: data.temperature,
+                humidity: data.humidity,
+                weather_code: data.weather_code,
+                wind: data.wind,
+                feels_like: data.feels_like,
+                city: data.city,
+                lat: data.lat,
+                lon: data.lon
+            }));
+        } catch(e) {}
+    }
+
+    var state = { weather: null, lastCoords: null, ipPoint: null, weatherSeq: 0 };
+
+    function showLoading() {
+        var l = document.getElementById("weather-loading");
+        var d = document.getElementById("weather-display");
+        var s = document.getElementById("weather-settings");
+        if (l) l.classList.remove("hidden");
+        if (d) d.classList.add("hidden");
+        if (s) s.classList.add("hidden");
+        hideHint();
+    }
+    function showSettings() {
+        // autoLocate 关闭时的起始界面：显示设置面板（精确定位按钮 + 手动搜索城市）
+        var l = document.getElementById("weather-loading");
+        var d = document.getElementById("weather-display");
+        var s = document.getElementById("weather-settings");
+        if (l) l.classList.add("hidden");
+        if (d) d.classList.add("hidden");
+        if (s) s.classList.remove("hidden");
+        hideHint();
+    }
+    function showDisplay(data) {
+        if (!data) return;
+        var l = document.getElementById("weather-loading");
+        var d = document.getElementById("weather-display");
+        var s = document.getElementById("weather-settings");
+        if (!l || !d) return;
+        l.classList.add("hidden");
+        d.classList.remove("hidden");
+        if (s) s.classList.add("hidden");
+        hideHint();
+        var iconEl = document.getElementById("weather-icon-wrap");
+        var tempEl = document.getElementById("weather-temp");
+        var descEl = document.getElementById("weather-desc");
+        var humEl = document.getElementById("weather-humidity");
+        var windEl = document.getElementById("weather-wind");
+        var feelsEl = document.getElementById("weather-feels");
+        var cityEl = document.getElementById("weather-city");
+        if (iconEl) iconEl.innerHTML = getWeatherIcon(data.weather_code);
+        if (tempEl) tempEl.textContent = Math.round(data.temperature) + "°C";
+        if (descEl) descEl.textContent = getWeatherDesc(data.weather_code);
+        if (humEl) humEl.textContent = data.humidity + "%";
+        if (windEl) windEl.textContent = Math.round(data.wind) + " km/h";
+        if (feelsEl) feelsEl.textContent = Math.round(data.feels_like) + "°";
+        if (cityEl) {
+            var cityLabel = data.city || DEFAULT_CITY;
+            cityEl.textContent = cityLabel;
+            cityEl.title = cityLabel;
+        }
+    }
+
+    function showHint(msg) {
+        var el = document.getElementById("weather-hint");
+        if (!el) return;
+        el.textContent = msg;
+        el.classList.remove("hidden");
+    }
+    function hideHint() {
+        var el = document.getElementById("weather-hint");
+        if (el) { el.textContent = ""; el.classList.add("hidden"); }
+    }
+
+    function showError(msg) {
+        // #weather-error 在 #weather-settings 容器内：必须显出容器并藏起 loading，
+        // 否则错误文本永远不可见、侧栏停在 Loading（2026-11 审计发现的顺序 bug）
+        var l = document.getElementById("weather-loading");
+        var d = document.getElementById("weather-display");
+        var s = document.getElementById("weather-settings");
+        if (l) l.classList.add("hidden");
+        if (d) d.classList.add("hidden");
+        if (s) s.classList.remove("hidden");
+        hideHint();
+        var el = document.getElementById("weather-error");
+        if (el) { el.textContent = msg; el.classList.remove("hidden"); }
+    }
+    function hideError() {
+        var el = document.getElementById("weather-error");
+        if (el) { el.textContent = ""; el.classList.add("hidden"); }
+    }
+
+    function fetchJsonWithTimeout(url, timeoutMs) {
+        var controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+        var timer = null;
+        var timeout = new Promise(function(_, reject) {
+            timer = setTimeout(function() {
+                if (controller) { try { controller.abort(); } catch(e) {} }
+                reject(new Error("timeout"));
+            }, timeoutMs);
+        });
+        var work = (async function() {
+            var init = { credentials: "omit", referrerPolicy: "no-referrer" };
+            if (controller) init.signal = controller.signal;
+            var resp = await fetch(url, init);
+            if (!resp || resp.ok === false) throw new Error("http");
+            return await resp.json();
+        })();
+        return Promise.race([work, timeout]).finally(function() {
+            if (timer) clearTimeout(timer);
+        });
+    }
+
+    async function requestWeather(lat, lon) {
+        // 发给第三方的坐标只精确到 2 位小数（约 1 公里），缓存仍保存原始坐标
+        var rlat = Math.round(lat * 100) / 100;
+        var rlon = Math.round(lon * 100) / 100;
+        var url = WEATHER_API + "?latitude=" + encodeURIComponent(rlat) + "&longitude=" + encodeURIComponent(rlon) +
+            "&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m,apparent_temperature";
+        for (var attempt = 0; attempt < 2; attempt++) {
+            try {
+                var json = await fetchJsonWithTimeout(url, WEATHER_TIMEOUT);
+                var c = json && json.current;
+                if (!c || typeof c !== "object") throw new Error("bad payload");
+                if (!isFiniteNumber(c.temperature_2m) || !isFiniteNumber(c.relative_humidity_2m) ||
+                    !isFiniteNumber(c.weather_code) || !isFiniteNumber(c.wind_speed_10m) ||
+                    !isFiniteNumber(c.apparent_temperature)) throw new Error("bad fields");
+                return {
+                    temperature: c.temperature_2m,
+                    humidity: c.relative_humidity_2m,
+                    weather_code: c.weather_code,
+                    wind: c.wind_speed_10m,
+                    feels_like: c.apparent_temperature
+                };
+            } catch(e) {
+                // 重试一次
+            }
+        }
+        return null;
+    }
+
+    async function loadWeather(lat, lon, city) {
+        var options = arguments.length > 3 && arguments[3] ? arguments[3] : {};
+        var seq = ++state.weatherSeq;
+        var hadOld = !!state.weather;
+        if (!options.silent) {
+            showLoading();
+            hideError();
+            hideHint();
+        }
+        var current = await requestWeather(lat, lon);
+        if (seq !== state.weatherSeq) return false;
+        if (!current) {
+            if (options.silent) return false;
+            if (hadOld && state.weather) {
+                showDisplay(state.weather);
+                return false;
+            }
+            showError("天气暂时不可用");
+            return false;
+        }
+        var data = {
+            temperature: current.temperature,
+            humidity: current.humidity,
+            weather_code: current.weather_code,
+            wind: current.wind,
+            feels_like: current.feels_like,
+            city: city || DEFAULT_CITY,
+            lat: lat,
+            lon: lon
+        };
+        setCachedWeather(data);
+        state.weather = data;
+        state.lastCoords = { latitude: lat, longitude: lon };
+        var display = document.getElementById("weather-display");
+        if (!options.silent || (display && !display.classList.contains("hidden"))) {
+            showDisplay(data);
+        }
+        return true;
+    }
+
+    function updateCityName(cityName) {
+        if (!state.weather) return;
+        state.weather.city = cityName;
+        setCachedWeather(state.weather);
+        var cityEl = document.getElementById("weather-city");
+        if (cityEl) {
+            cityEl.textContent = cityName;
+            cityEl.title = cityName;
+        }
+    }
+
+    async function displayIpWeather(point) {
+        var rawCity = point && typeof point.city === "string" ? point.city.trim() : "";
+        var city = rawCity || DEFAULT_CITY;
+        state.ipPoint = point;
+        writeGeoCache({
+            latitude: point.latitude,
+            longitude: point.longitude,
+            city: rawCity || null,
+            country: point.country || null,
+            source: point.source || "ip",
+            precise: false
+        });
+        var ok = await loadWeather(point.latitude, point.longitude, city);
+        if (!ok) return false;
+        if (rawCity && isAscii(rawCity)) {
+            chineseCityName(point).then(function(zh) {
+                if (!zh || zh === rawCity) return;
+                var updated = {
+                    latitude: point.latitude,
+                    longitude: point.longitude,
+                    city: zh,
+                    country: point.country || null,
+                    source: point.source || "ip",
+                    precise: false
+                };
+                writeGeoCache(updated);
+                state.ipPoint = updated;
+                var cur = state.lastCoords;
+                if (cur && cur.latitude === point.latitude && cur.longitude === point.longitude) {
+                    updateCityName(zh);
+                }
+            }).catch(function() {});
+        }
+        return true;
+    }
+
+    async function applyPrecisePosition(pos) {
+        if (!pos || !validCoordsLocal(pos.latitude, pos.longitude)) return false;
+        var ipPoint = state.ipPoint;
+        if (!ipPoint) {
+            var cached = readGeoCache();
+            if (cached && !cached.precise) ipPoint = cached;
+        }
+        if (!ipPoint) {
+            ipPoint = await locateByIp();
+            if (ipPoint) state.ipPoint = ipPoint;
+        }
+        var city = DEFAULT_CITY;
+        if (ipPoint && ipPoint.city && distanceKm(pos, ipPoint) < 100) {
+            var zh = await chineseCityName(ipPoint);
+            city = zh || ipPoint.city;
+        }
+        writeGeoCache({
+            latitude: pos.latitude,
+            longitude: pos.longitude,
+            city: city,
+            country: ipPoint ? ipPoint.country : null,
+            source: "gps",
+            precise: true
+        });
+        return await loadWeather(pos.latitude, pos.longitude, city);
+    }
+
+    async function geoPermissionGranted() {
+        try {
+            if (!navigator.permissions || typeof navigator.permissions.query !== "function") return false;
+            var status = await navigator.permissions.query({ name: "geolocation" });
+            return !!status && status.state === "granted";
+        } catch(e) {
+            return false;
+        }
+    }
+
+    function getPosition(timeoutMs) {
+        return new Promise(function(resolve) {
+            var settled = false;
+            var guard = null;
+            function finish(value) {
+                if (settled) return;
+                settled = true;
+                if (guard) clearTimeout(guard);
+                resolve(value);
+            }
+            if (!navigator.geolocation || typeof navigator.geolocation.getCurrentPosition !== "function") {
+                finish(null);
+                return;
+            }
+            guard = setTimeout(function() { finish(null); }, timeoutMs + 1000);
+            try {
+                navigator.geolocation.getCurrentPosition(
+                    function(pos) {
+                        var lat = pos && pos.coords ? pos.coords.latitude : NaN;
+                        var lon = pos && pos.coords ? pos.coords.longitude : NaN;
+                        if (validCoordsLocal(lat, lon)) finish({ latitude: lat, longitude: lon });
+                        else finish(null);
+                    },
+                    function() { finish(null); },
+                    { timeout: timeoutMs, maximumAge: 60000 }
+                );
+            } catch(e) {
+                finish(null);
+            }
+        });
+    }
+
+    function autoLocateEnabled() {
+        var content = document.getElementById("weather-content");
+        return !content || content.getAttribute("data-auto-locate") !== "false";
+    }
+
+    async function autoStart() {
+        hideError();
+        hideHint();
+        var cachedGeo = readGeoCache();
+        var startPlan = resolveWeatherStart(cachedGeo, autoLocateEnabled());
+        if (startPlan === "precise-cache" && cachedGeo) {
+            showLoading();
+            await loadWeather(cachedGeo.latitude, cachedGeo.longitude, cachedGeo.city || DEFAULT_CITY);
+            return;
+        }
+        if (startPlan === "settings") {
+            showSettings();
+            return;
+        }
+        if (await geoPermissionGranted()) {
+            var pos = await getPosition(SILENT_GPS_TIMEOUT);
+            if (pos) {
+                showLoading();
+                hideError();
+                await applyPrecisePosition(pos);
+                return;
+            }
+        }
+        showLoading();
+        var ipPoint = cachedGeo && !cachedGeo.precise ? cachedGeo : await locateByIp();
+        if (!ipPoint) {
+            showError("暂时无法自动定位，可以搜索城市");
+            return;
+        }
+        await displayIpWeather(ipPoint);
+    }
+
+    function preciseFailed() {
+        if (state.weather) {
+            showDisplay(state.weather);
+            showHint("没有拿到精确位置，已保留大致位置");
+        } else {
+            showError("没有拿到精确位置，可以搜索城市");
+        }
+    }
+
+    function geolocateOnClick() {
+        hideError();
+        hideHint();
+        if (!navigator.geolocation || typeof navigator.geolocation.getCurrentPosition !== "function") {
+            preciseFailed();
+            return;
+        }
+        showLoading();
+        getPosition(CLICK_GPS_TIMEOUT).then(async function(pos) {
+            if (!pos) {
+                preciseFailed();
+                return;
+            }
+            hideError();
+            hideHint();
+            await applyPrecisePosition(pos);
+        });
+    }
+
+    async function searchCity(query) {
+        if (!query || query.length < 2) return [];
+        try {
+            var url = GEOCODING_API + "?name=" + encodeURIComponent(query) + "&count=5&language=zh";
+            var json = await fetchJsonWithTimeout(url, WEATHER_TIMEOUT);
+            return json && json.results ? json.results : [];
+        } catch(e) { return []; }
+    }
+
+    function initWeather() {
+        var settingsBtn = document.getElementById("weather-settings-btn");
+        var geolocateBtn = document.getElementById("weather-geolocate-btn");
+        var cityInput = document.getElementById("weather-city-input");
+        var suggestions = document.getElementById("weather-suggestions");
+        if (!settingsBtn) return;
+
+        var debounceTimer = null;
+
+        settingsBtn.addEventListener("click", function() {
+            var s = document.getElementById("weather-settings");
+            var d = document.getElementById("weather-display");
+            if (!s || !d) return;
+            if (s.classList.contains("hidden")) {
+                s.classList.remove("hidden");
+                d.classList.add("hidden");
+            } else {
+                s.classList.add("hidden");
+                if (state.weather) d.classList.remove("hidden");
+            }
+        });
+
+        geolocateBtn.addEventListener("click", function() {
+            geolocateOnClick();
+        });
+
+        cityInput.addEventListener("input", function() {
+            clearTimeout(debounceTimer);
+            var query = cityInput.value.trim();
+            if (query.length < 2) {
+                suggestions.classList.add("hidden");
+                return;
+            }
+            debounceTimer = setTimeout(async function() {
+                var results = await searchCity(query);
+                if (!results || results.length === 0) {
+                    suggestions.classList.add("hidden");
+                    return;
+                }
+                suggestions.innerHTML = "";
+                results.forEach(function(r) {
+                    if (!r || typeof r.name !== "string") return;
+                    var item = document.createElement("button");
+                    item.className = "w-full text-left px-3 py-2 text-sm hover:bg-[var(--btn-plain-bg-hover)] transition";
+                    item.textContent = r.name + (r.admin1 ? ", " + r.admin1 : "") + (r.country ? ", " + r.country : "");
+                    item.addEventListener("click", function() {
+                        suggestions.classList.add("hidden");
+                        cityInput.value = "";
+                        hideError();
+                        hideHint();
+                        loadWeather(r.latitude, r.longitude, r.name);
+                    });
+                    suggestions.appendChild(item);
+                });
+                suggestions.classList.remove("hidden");
+            }, 300);
+        });
+
+        document.addEventListener("click", function(e) {
+            if (!cityInput.contains(e.target) && !suggestions.contains(e.target)) {
+                suggestions.classList.add("hidden");
+            }
+        });
+
+        var cached = getCachedWeather();
+        if (cached) {
+            state.weather = {
+                temperature: cached.temperature,
+                humidity: cached.humidity,
+                weather_code: cached.weather_code,
+                wind: cached.wind,
+                feels_like: cached.feels_like,
+                city: cached.city,
+                lat: cached.lat,
+                lon: cached.lon
+            };
+            if (validCoordsLocal(cached.lat, cached.lon)) {
+                state.lastCoords = { latitude: cached.lat, longitude: cached.lon };
+            }
+            showDisplay(state.weather);
+            if (!cached.fresh && validCoordsLocal(cached.lat, cached.lon)) {
+                loadWeather(cached.lat, cached.lon, cached.city, { silent: true });
+            }
+        } else {
+            autoStart();
+        }
+    }
+
+    if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", initWeather);
+    } else {
+        initWeather();
+    }
+})();
+</script>

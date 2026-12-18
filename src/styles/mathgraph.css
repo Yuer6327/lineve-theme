@@ -1,0 +1,97 @@
+/* MathGraph / JSXGraph 外观。
+   基础布局在 markdown.css 的 .custom-md 段；这里放 JSXGraph 运行时颜色与加载 / 失败状态。
+   JSXGraph 把颜色写成 SVG 属性（text fill、line stroke），CSS 可以覆盖属性值。 */
+
+.math-graph-container {
+  transition: none;
+}
+
+.math-graph-container:hover {
+  box-shadow: none;
+}
+
+/* 坐标轴、网格与刻度标签：跟随站点深浅色 */
+.custom-md .math-graph-canvas svg text {
+  fill: var(--ink);
+}
+
+.custom-md .math-graph-canvas svg line[stroke="#666666"] {
+  stroke: var(--faint);
+}
+
+.custom-md .math-graph-canvas svg line[stroke="#000000"] {
+  stroke: var(--control-line);
+}
+
+.custom-md .math-graph-canvas svg path[stroke="#c0c0c0"] {
+  stroke: var(--faint);
+}
+
+.custom-md .math-graph-canvas svg path[stroke="#666666"] {
+  stroke: var(--faint);
+}
+
+.custom-md .math-graph-canvas svg marker[stroke="#666666"] {
+  stroke: var(--control-line);
+}
+
+.custom-md .math-graph-canvas svg marker[fill="#666666"] {
+  fill: var(--control-line);
+}
+
+/* 函数曲线：Layout 的 getGraphColor() 给的是 6 个高饱和色。
+   这里是只读的展示层映射，按原色替换成墨色 / 灰阶，既保留多曲线区分，又不出现彩色块。 */
+.custom-md .math-graph-canvas svg path[stroke="#3b82f6"] {
+  stroke: var(--ink);
+}
+
+.custom-md .math-graph-canvas svg path[stroke="#e74c3c"] {
+  stroke: var(--control-line);
+}
+
+.custom-md .math-graph-canvas svg path[stroke="#27ae60"] {
+  stroke: var(--muted);
+}
+
+.custom-md .math-graph-canvas svg path[stroke="#f39c12"] {
+  stroke: var(--faint);
+}
+
+.custom-md .math-graph-canvas svg path[stroke="#9b59b6"] {
+  stroke: color-mix(in srgb, var(--ink) 55%, var(--paper));
+}
+
+.custom-md .math-graph-canvas svg path[stroke="#1abc9c"] {
+  stroke: color-mix(in srgb, var(--ink) 72%, var(--paper));
+}
+
+/* 加载态：一行灰字，不铺色块 */
+.math-graph-canvas[data-loading="true"] {
+  position: relative;
+}
+
+.math-graph-canvas[data-loading="true"]::after {
+  content: "加载中…";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  color: var(--muted);
+  font: 400 12px/1.6 var(--font-ui);
+}
+
+/* 失败态：只在画布边缘画一条警示色细线 */
+.math-graph-canvas[data-error="true"] {
+  border: 1px solid var(--danger);
+  background: transparent;
+}
+
+.math-graph-canvas[data-error="true"]::before {
+  content: "图形加载失败";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  color: var(--danger);
+  font: 400 12px/1.6 var(--font-ui);
+}

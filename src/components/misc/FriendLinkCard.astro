@@ -1,0 +1,79 @@
+---
+import path from "node:path";
+import { Image } from "astro:assets";
+import { url } from "../../utils/url-utils";
+
+interface Props {
+  name: string;
+  url: string;
+  description: string;
+  avatar?: string;
+}
+
+const { name, url: linkUrl, description, avatar } = Astro.props;
+
+// 判断头像路径类型
+const isExternal = avatar?.startsWith("http://") || avatar?.startsWith("https://");
+const isPublic = avatar?.startsWith("/");
+const isLocal = avatar && !isExternal && !isPublic;
+
+// 处理本地图片
+let localImage;
+if (isLocal && avatar) {
+  // 同 ImageWrapper：收窄到图片扩展名，避免把 src/styles 下的样式文件拉进构建
+  const files = import.meta.glob<ImageMetadata>(
+    "../../**/*.{png,jpg,jpeg,webp,avif,gif,svg}",
+    {
+      import: "default",
+    },
+  );
+  const normalizedPath = path
+    .normalize(path.join("../../", avatar))
+    .replace(/\\/g, "/");
+
+  const file = files[normalizedPath];
+  if (file) {
+    localImage = await file();
+  } else {
+    console.error(
+      `\n[ERROR] Friend link avatar not found: ${normalizedPath.replace("../../", "src/")}`,
+    );
+  }
+}
+
+// 获取头像 URL
+let avatarSrc = "";
+if (isExternal) {
+  avatarSrc = avatar || "";
+} else if (isPublic) {
+  avatarSrc = url(avatar || "");
+}
+
+const initial = Array.from(name)[0] || "友";
+---
+
+<a
+  href={linkUrl}
+  target="_blank"
+  rel="noopener noreferrer"
+  data-latency-url={linkUrl}
+  class="friend-link-card"
+>
+  <span class="friend-avatar" aria-hidden="true">
+    <span class="friend-avatar-initial">{initial}</span>
+    {avatar && isLocal && localImage ? (
+      <Image src={localImage} alt="" width={32} height={32} loading="lazy" />
+    ) : avatar && avatarSrc ? (
+      <img src={avatarSrc} alt="" loading="lazy" onerror="this.style.display='none';" />
+    ) : null}
+  </span>
+  <span class="friend-body">
+    <span class="friend-name">{name}</span>
+    <span class="friend-desc">{description}</span>
+  </span>
+  <span
+    class="friend-latency-indicator"
+    data-state="pending"
+    title="检测中"
+    aria-hidden="true"></span>
+</a>

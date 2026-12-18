@@ -1,0 +1,24 @@
+---
+import type { CollectionEntry } from "astro:content";
+import { commentConfig } from "@/config";
+import Twikoo from "./Twikoo.astro";
+
+interface Props {
+	post: CollectionEntry<"posts">;
+}
+
+const { slug } = Astro.props.post;
+
+const path = `/posts/${slug}`;
+
+let commentService = "";
+if (commentConfig?.twikoo) {
+	commentService = "twikoo";
+}
+---
+{commentService === "twikoo" && (
+  <section class="post-comments" aria-label="回应">
+    <h2 class="post-comments-title">回应</h2>
+    <Twikoo path={path} />
+  </section>
+)}

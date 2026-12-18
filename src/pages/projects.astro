@@ -1,0 +1,35 @@
+---
+import ProjectCard from "@components/misc/ProjectCard.astro";
+import MainGridLayout from "../layouts/MainGridLayout.astro";
+import { groupProjects } from "../config/projects";
+
+const sections = groupProjects();
+---
+
+<MainGridLayout title="项目" description="项目">
+	<header class="page-head">
+		<h1>项目</h1>
+	</header>
+	<div class="page-body">
+		{sections.map((section) => (
+			<section class="project-group">
+				<p class="project-group-label">{section.projects.length} 个项目</p>
+				<h2 class="project-group-title">{section.category}</h2>
+				<div class="project-grid">
+					{section.projects.map((project) => (
+						<ProjectCard
+							name={project.name}
+							description={project.description}
+							url={project.url}
+							github={project.github}
+							image={project.image}
+							pinned={project.pinned}
+							post={project.post}
+							published={project.published}
+						/>
+					))}
+				</div>
+			</section>
+		))}
+	</div>
+</MainGridLayout>

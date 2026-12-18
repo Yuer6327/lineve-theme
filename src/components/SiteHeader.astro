@@ -1,0 +1,611 @@
+---
+import { navBarConfig, profileConfig, siteConfig } from "../config";
+import { LinkPresets } from "../constants/link-presets";
+import { LinkPreset, type NavBarLink } from "../types/config";
+import { url } from "../utils/url-utils";
+
+// 主导航沿用 navBarConfig（8 项）；LinkPreset 枚举按 LinkPresets 解析（与 Navbar.astro 一致）。
+const links: NavBarLink[] = navBarConfig.links.map((item: NavBarLink | LinkPreset): NavBarLink =>
+	typeof item === "number" ? LinkPresets[item] : item,
+);
+
+const hrefOf = (link: NavBarLink): string => (link.external ? link.url : url(link.url));
+
+const currentPath = Astro.url.pathname.replace(/\/+$/, "") || "/";
+const isActive = (link: NavBarLink): boolean => {
+	if (link.external) return false;
+	const target = url(link.url).replace(/\/+$/, "") || "/";
+	return target === "/" ? currentPath === "/" : currentPath === target || currentPath.startsWith(`${target}/`);
+};
+
+// 手机菜单「页面」：主导航里非外链的条目 + Project 下拉里非外链的子项
+const projectItem = links.find((link) => link.children && link.children.length > 0);
+const projectChildren = projectItem?.children ?? [];
+const primaryPages: NavBarLink[] = [
+	...links.filter((link) => !link.children && !link.external),
+	...projectChildren.filter((child) => !child.external),
+];
+
+// 手机菜单「别处」：Project 的外链子项 + 订阅源与社交主页
+const elsewhereLinks: NavBarLink[] = [
+	...projectChildren.filter((child) => child.external),
+	{ name: "RSS", url: url("rss.xml"), external: true },
+	{ name: "Sitemap", url: url("sitemap-index.xml"), external: true },
+	...profileConfig.links.map((link) => ({ name: link.name, url: link.url, external: true })),
+];
+
+// 无 JS 时的页面链接（至少 关于 / 友链 / 说说 / Issues / 全部项目 / RSS）
+const noscriptLinks: NavBarLink[] = [
+	...primaryPages,
+	{ name: "RSS", url: url("rss.xml"), external: true },
+];
+---
+
+<header class="head">
+	<a class="brand" href={url("/")} aria-label={`${profileConfig.name} 首页`}>
+		<span class="brand-mark" aria-hidden="true"></span>
+		<span>
+			<span class="brand-name">{profileConfig.name}</span>
+			<span class="brand-sub">{siteConfig.tagline}</span>
+		</span>
+	</a>
+
+	<div class="head-right">
+		<nav class="nav" id="nav" aria-label="主导航">
+			{
+				links.map((link) => {
+					if (link.children && link.children.length > 0) {
+						return (
+							<div class="nav-item">
+								<button
+									type="button"
+									class="nav-drop-btn"
+									aria-expanded="false"
+									aria-haspopup="true"
+									aria-controls="nav-drop-project"
+								>
+									{link.name}
+									<span class="ext" aria-hidden="true">▾</span>
+								</button>
+								<div class="drop" id="nav-drop-project">
+									{link.children.map((child) => (
+										<a
+											class="nav-drop-link"
+											href={hrefOf(child)}
+											target={child.external ? "_blank" : undefined}
+											rel={child.external ? "noopener" : undefined}
+										>
+											{child.name}
+											{child.external && <span class="ext" aria-hidden="true">↗</span>}
+										</a>
+									))}
+								</div>
+							</div>
+						);
+					}
+					const active = isActive(link);
+					return (
+						<a
+							class="nav-link"
+							href={hrefOf(link)}
+							target={link.external ? "_blank" : undefined}
+							rel={link.external ? "noopener" : undefined}
+							aria-current={active ? "page" : undefined}
+						>
+							{link.name}
+							{link.external && <span class="ext" aria-hidden="true">↗</span>}
+						</a>
+					);
+				})
+			}
+		</nav>
+
+		<div class="tools">
+			<button type="button" id="search-btn" aria-expanded="false" aria-controls="search">搜索</button>
+			<button type="button" id="theme-btn" aria-label="主题">主题</button>
+			<button type="button" class="menu-btn" id="menu-btn" aria-haspopup="dialog" aria-controls="menu">菜单</button>
+		</div>
+	</div>
+</header>
+
+<div class="search" id="search" hidden>
+	<input
+		id="search-input"
+		type="search"
+		placeholder="搜索文章"
+		autocomplete="off"
+		aria-label="搜索文章"
+	/>
+	<div class="search-results" id="search-results" role="listbox" aria-label="搜索结果"></div>
+</div>
+
+<dialog class="menu" id="menu" aria-label="菜单">
+	<div class="menu-head">
+		<span class="brand-name">{profileConfig.name}</span>
+		<button type="button" id="menu-close">关闭</button>
+	</div>
+
+	<div class="menu-label">页面</div>
+	<nav class="menu-pages" aria-label="页面">
+		{
+			primaryPages.map((link, index) => (
+				<a
+					class="menu-item"
+					style={`--i:${index}`}
+					href={hrefOf(link)}
+					target={link.external ? "_blank" : undefined}
+					rel={link.external ? "noopener" : undefined}
+				>
+					{link.name}
+					{link.external && <span class="ext" aria-hidden="true">↗</span>}
+				</a>
+			))
+		}
+	</nav>
+
+	<div class="menu-label">工具</div>
+	<div class="menu-tools">
+		<button type="button" class="menu-item" style="--i:5" id="menu-search">搜索</button>
+	</div>
+
+	<div class="menu-label">主题</div>
+	<div class="menu-themes" role="radiogroup" aria-label="主题">
+		<button type="button" class="menu-item" style="--i:6" role="radio" data-theme="light" aria-checked="false">浅色</button>
+		<button type="button" class="menu-item" style="--i:7" role="radio" data-theme="dark" aria-checked="true">深色</button>
+		<button type="button" class="menu-item" style="--i:8" role="radio" data-theme="auto" aria-checked="false">跟随系统</button>
+	</div>
+
+	<div class="menu-label">别处</div>
+	<nav class="menu-else" aria-label="其他链接">
+		{
+			elsewhereLinks.map((link, index) => (
+				<a
+					class="menu-item"
+					style={`--i:${index + 9}`}
+					href={hrefOf(link)}
+					target={link.external ? "_blank" : undefined}
+					rel={link.external ? "noopener" : undefined}
+				>
+					{link.name}
+					{link.external && <span class="ext" aria-hidden="true">↗</span>}
+				</a>
+			))
+		}
+	</nav>
+</dialog>
+
+<noscript>
+	<nav class="head-noscript" aria-label="页面">
+		{
+			noscriptLinks.map((link) => (
+				<a href={hrefOf(link)} target={link.external ? "_blank" : undefined} rel={link.external ? "noopener" : undefined}>
+					{link.name}
+				</a>
+			))
+		}
+	</nav>
+</noscript>
+
+<script>
+	const $ = <T extends Element = Element>(selector: string, root: ParentNode = document): T | null =>
+		root.querySelector<T>(selector);
+	const $$ = <T extends Element = Element>(selector: string, root: ParentNode = document): T[] =>
+		Array.from(root.querySelectorAll<T>(selector));
+
+	const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+	const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, reduced.matches ? 0 : ms));
+
+	const nav = $("#nav");
+	const navItem = $(".nav-item", nav ?? document);
+	const dropTrigger = $<HTMLButtonElement>(".nav-drop-btn", navItem ?? document);
+	const dropPanel = $(".drop", navItem ?? document);
+	const searchBtn = $<HTMLButtonElement>("#search-btn");
+	const searchBox = $<HTMLDivElement>("#search");
+	const searchInput = $<HTMLInputElement>("#search-input");
+	const searchResults = $<HTMLDivElement>("#search-results");
+	const themeBtn = $<HTMLButtonElement>("#theme-btn");
+	const menuBtn = $<HTMLButtonElement>("#menu-btn");
+	const menu = $<HTMLDialogElement>("#menu");
+
+	/* ---------- 当前页导航标记（顶栏在 Swup 容器外，切页后需自行跟随） ---------- */
+	function updateActiveNav() {
+		const path = location.pathname.replace(/\/+$/, "") || "/";
+		$$<HTMLAnchorElement>("#nav a.nav-link").forEach((a) => {
+			const href = a.getAttribute("href");
+			if (!href || a.target === "_blank") return;
+			const target = href.replace(/\/+$/, "") || "/";
+			const active = target === "/" ? path === "/" : path === target || path.startsWith(`${target}/`);
+			if (active) a.setAttribute("aria-current", "page");
+			else a.removeAttribute("aria-current");
+		});
+	}
+	updateActiveNav();
+
+	/* ---------- 主题：深色 → 跟随系统 → 浅色（沿用 localStorage.theme） ---------- */
+	const THEME_KEY = "theme";
+	const THEME_NAMES: Record<string, string> = { dark: "深色", auto: "跟随系统", light: "浅色" };
+	const THEME_NEXT: Record<string, string> = { dark: "auto", auto: "light", light: "dark" };
+	const darkQuery = window.matchMedia("(prefers-color-scheme: dark)");
+
+	let themeMode = "dark";
+	try {
+		const stored = localStorage.getItem(THEME_KEY);
+		if (stored && ["dark", "auto", "light"].includes(stored)) themeMode = stored;
+	} catch {
+		/* 隐私模式下 localStorage 不可用，保持默认深色 */
+	}
+
+	function applyTheme() {
+		const dark = themeMode === "dark" || (themeMode === "auto" && darkQuery.matches);
+		document.documentElement.classList.toggle("dark", dark);
+		if (themeBtn) {
+			themeBtn.textContent = `主题 · ${THEME_NAMES[themeMode]}`;
+			themeBtn.setAttribute("aria-label", `主题：当前${THEME_NAMES[themeMode]}，点击切换`);
+		}
+		$$<HTMLButtonElement>("#menu [data-theme]").forEach((btn) => {
+			btn.setAttribute("aria-checked", String(btn.dataset.theme === themeMode));
+		});
+	}
+
+	function setTheme(mode: string) {
+		if (!THEME_NAMES[mode]) return;
+		themeMode = mode;
+		try {
+			localStorage.setItem(THEME_KEY, mode);
+		} catch {
+			/* 忽略写入失败 */
+		}
+		applyTheme();
+	}
+
+	themeBtn?.addEventListener("click", () => setTheme(THEME_NEXT[themeMode]));
+	$$<HTMLButtonElement>("#menu [data-theme]").forEach((btn) => {
+		btn.addEventListener("click", () => setTheme(btn.dataset.theme ?? "dark"));
+	});
+	darkQuery.addEventListener("change", () => {
+		if (themeMode === "auto") applyTheme();
+	});
+	applyTheme();
+
+	/* ---------- Project 下拉：120ms 悬停意图、240ms 打开、160ms 关闭 ---------- */
+	let dropOpen = false;
+	let dropOpenTimer = 0;
+	let dropCloseTimer = 0;
+	const intentDelay = () => (reduced.matches ? 0 : 120);
+
+	function clearDropTimers() {
+		window.clearTimeout(dropOpenTimer);
+		window.clearTimeout(dropCloseTimer);
+		dropOpenTimer = 0;
+		dropCloseTimer = 0;
+	}
+
+	function openDrop(focusFirst = false) {
+		if (!dropPanel || !dropTrigger || dropOpen) return;
+		clearDropTimers();
+		closeSearch();
+		dropOpen = true;
+		dropPanel.classList.add("open");
+		dropTrigger.setAttribute("aria-expanded", "true");
+		if (focusFirst) {
+			void wait(240).then(() => {
+				if (dropOpen) $<HTMLAnchorElement>("a", dropPanel)?.focus();
+			});
+		}
+	}
+
+	function closeDrop(returnFocus = false) {
+		if (!dropPanel || !dropTrigger) return;
+		clearDropTimers();
+		if (!dropOpen) {
+			dropTrigger.setAttribute("aria-expanded", "false");
+			return;
+		}
+		dropOpen = false;
+		dropPanel.classList.remove("open");
+		dropTrigger.setAttribute("aria-expanded", "false");
+		if (returnFocus) {
+			void wait(300).then(() => dropTrigger?.focus());
+		}
+	}
+
+	function scheduleDropOpen() {
+		if (dropOpen || dropOpenTimer) return;
+		dropOpenTimer = window.setTimeout(() => {
+			dropOpenTimer = 0;
+			openDrop();
+		}, intentDelay());
+	}
+
+	function scheduleDropClose() {
+		if (!dropOpen || dropCloseTimer) return;
+		dropCloseTimer = window.setTimeout(() => {
+			dropCloseTimer = 0;
+			closeDrop();
+		}, reduced.matches ? 0 : 120);
+	}
+
+	if (navItem && dropTrigger && dropPanel) {
+		navItem.addEventListener("pointerenter", (event) => {
+			const e = event as PointerEvent;
+			if (e.pointerType !== "mouse") return;
+			window.clearTimeout(dropCloseTimer);
+			dropCloseTimer = 0;
+			scheduleDropOpen();
+		});
+		navItem.addEventListener("pointermove", (event) => {
+			const e = event as PointerEvent;
+			if (e.pointerType !== "mouse" || dropOpen) return;
+			// 每次指针移动重计时：停稳 120ms 才打开，快速掠过不误开
+			window.clearTimeout(dropOpenTimer);
+			dropOpenTimer = 0;
+			scheduleDropOpen();
+		});
+		navItem.addEventListener("pointerleave", (event) => {
+			const e = event as PointerEvent;
+			if (e.pointerType !== "mouse") return;
+			window.clearTimeout(dropOpenTimer);
+			dropOpenTimer = 0;
+			scheduleDropClose();
+		});
+		// 披露按钮不因聚焦单独打开（与实测 Apple 行为一致）；键盘打开走 Enter/Space 的点击路径，
+		// 由 openDrop(true) 把焦点移入面板首项。
+		navItem.addEventListener("focusout", (event) => {
+			const e = event as FocusEvent;
+			if (navItem.contains(e.relatedTarget as Node)) return;
+			clearDropTimers();
+			closeDrop();
+		});
+		dropTrigger.addEventListener("click", (event) => {
+			event.stopPropagation();
+			if (dropOpen) closeDrop();
+			else openDrop(true);
+		});
+	}
+
+	document.addEventListener("click", (event) => {
+		const target = event.target as Node;
+		if (dropOpen && navItem && !navItem.contains(target)) closeDrop();
+		if (searchBox && !searchBox.hidden && !searchBox.contains(target) && !searchBtn?.contains(target)) {
+			closeSearch();
+		}
+	});
+
+	window.addEventListener(
+		"scroll",
+		() => {
+			if (dropOpen) closeDrop();
+		},
+		{ passive: true },
+	);
+
+	/* ---------- 搜索面板（Pagefind 懒加载） ---------- */
+	let searchSelected = -1;
+	let searchToken = 0;
+
+	const escapeHtml = (value: string) =>
+		value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+	function searchItems(): HTMLAnchorElement[] {
+		return searchResults ? $$<HTMLAnchorElement>("a", searchResults) : [];
+	}
+
+	function setSearchSelected(next: number) {
+		const items = searchItems();
+		if (!items.length) {
+			searchSelected = -1;
+			return;
+		}
+		searchSelected = (next + items.length) % items.length;
+		items.forEach((item, index) => item.setAttribute("aria-selected", String(index === searchSelected)));
+		items[searchSelected].scrollIntoView({ block: "nearest" });
+	}
+
+	function renderSearchHits(hits: { url: string; title: string; excerpt: string }[], keyword: string) {
+		if (!searchResults) return;
+		searchSelected = -1;
+		if (!hits.length) {
+			searchResults.innerHTML = `<div class="search-empty">没有找到「${escapeHtml(keyword)}」。换个词试试。</div>`;
+			return;
+		}
+		searchResults.innerHTML = hits
+			.map(
+				(hit) =>
+					`<a href="${escapeHtml(hit.url)}" role="option" aria-selected="false">` +
+					`<div class="t">${escapeHtml(hit.title)}</div>` +
+					`<div class="d">${hit.excerpt}</div>` +
+					`</a>`,
+			)
+			.join("");
+	}
+
+	async function runSearch(raw: string) {
+		const keyword = raw.trim();
+		const token = ++searchToken;
+		if (!searchResults) return;
+		if (!keyword) {
+			searchResults.innerHTML = "";
+			searchSelected = -1;
+			return;
+		}
+		const pagefind = (window as any).pagefind;
+		if (!pagefind) {
+			// 索引还没就绪：触发懒加载，pagefindready 后用当前关键词重查
+			(window as any).__loadPagefind?.();
+			return;
+		}
+		try {
+			const response = await pagefind.search(keyword);
+			const hits = await Promise.all(
+				response.results.slice(0, 8).map(async (item: any) => {
+					const data = await item.data();
+					return {
+						url: data.url as string,
+						title: (data.meta?.title ?? "") as string,
+						excerpt: (data.excerpt ?? "") as string,
+					};
+				}),
+			);
+			if (token !== searchToken || !searchBox || searchBox.hidden) return;
+			renderSearchHits(hits, keyword);
+		} catch {
+			if (token === searchToken) renderSearchHits([], keyword);
+		}
+	}
+
+	function openSearch() {
+		if (!searchBox || !searchBtn || !searchInput) return;
+		closeDrop();
+		searchBox.hidden = false;
+		searchBtn.setAttribute("aria-expanded", "true");
+		(window as any).__loadPagefind?.();
+		searchInput.focus();
+		if (searchInput.value.trim()) void runSearch(searchInput.value);
+	}
+
+	function closeSearch() {
+		if (!searchBox || !searchBtn) return;
+		if (searchBox.hidden) return;
+		searchBox.hidden = true;
+		searchBtn.setAttribute("aria-expanded", "false");
+		searchSelected = -1;
+	}
+
+	searchBtn?.addEventListener("click", () => {
+		if (!searchBox) return;
+		if (searchBox.hidden) openSearch();
+		else closeSearch();
+	});
+
+	searchInput?.addEventListener("input", () => {
+		void runSearch(searchInput.value);
+	});
+
+	searchInput?.addEventListener("keydown", (event) => {
+		if (event.key === "ArrowDown") {
+			event.preventDefault();
+			setSearchSelected(searchSelected + 1);
+		} else if (event.key === "ArrowUp") {
+			event.preventDefault();
+			setSearchSelected(searchSelected - 1);
+		} else if (event.key === "Enter") {
+			const items = searchItems();
+			const target = items[searchSelected] ?? items[0];
+			if (target) {
+				event.preventDefault();
+				target.click();
+				closeSearch();
+			}
+		} else if (event.key === "Escape") {
+			event.preventDefault();
+			closeSearch();
+			searchBtn?.focus();
+		}
+	});
+
+	document.addEventListener("pagefindready", () => {
+		if (searchInput?.value.trim() && searchBox && !searchBox.hidden) void runSearch(searchInput.value);
+	});
+
+	/* ---------- 手机菜单 ---------- */
+	function openMenu() {
+		if (!menu || menu.open) return;
+		lockScroll(true);
+		menu.showModal();
+	}
+
+	function closeMenu() {
+		if (!menu || !menu.open) {
+			lockScroll(false);
+			return;
+		}
+		menu.close();
+	}
+
+	let scrollLocked = false;
+	let previousOverflow = "";
+	function lockScroll(lock: boolean) {
+		if (lock === scrollLocked) return;
+		scrollLocked = lock;
+		const root = document.documentElement;
+		if (lock) {
+			previousOverflow = root.style.overflow;
+			root.style.overflow = "hidden";
+		} else {
+			root.style.overflow = previousOverflow;
+		}
+	}
+
+	menuBtn?.addEventListener("click", openMenu);
+	$("#menu-close")?.addEventListener("click", closeMenu);
+	$("#menu-search")?.addEventListener("click", () => {
+		// 菜单是模态层，搜索面板在页头下方：先收起菜单，再打开搜索
+		closeMenu();
+		window.setTimeout(openSearch, 0);
+	});
+	menu?.addEventListener("close", () => lockScroll(false));
+	menu?.addEventListener("click", (event) => {
+		const anchor = (event.target as Element | null)?.closest?.("a");
+		if (!anchor) return;
+		const href = anchor.getAttribute("href");
+		if (href && !anchor.hasAttribute("target")) menu?.close();
+	});
+
+	document.addEventListener("keydown", (event) => {
+		if (event.key !== "Escape") return;
+		if (searchBox && !searchBox.hidden) {
+			closeSearch();
+			searchBtn?.focus();
+			return;
+		}
+		if (dropOpen) closeDrop(true);
+	});
+
+	/* ---------- Swup：切页后同步当前导航，并收起浮层 ---------- */
+	let swupBound = false;
+	function bindSwup(): boolean {
+		const swup = (window as any).swup;
+		if (swup?.hooks?.on && !swupBound) {
+			swupBound = true;
+			swup.hooks.on("page:view", () => {
+				updateActiveNav();
+				closeDrop();
+				closeSearch();
+				closeMenu();
+			});
+		}
+		return swupBound;
+	}
+	if (!bindSwup()) {
+		const timer = window.setInterval(() => {
+			if (bindSwup()) window.clearInterval(timer);
+		}, 300);
+		window.setTimeout(() => window.clearInterval(timer), 6000);
+	}
+</script>
+
+{import.meta.env.PROD && (
+	<script is:inline define:vars={{ scriptUrl: url("/pagefind/pagefind.js") }}>
+		// Pagefind 懒加载：与旧 Navbar 相同的失败降级语义。
+		// 成功派发 pagefindready（页头搜索会重查当前关键词），失败派发 pagefindloaderror 并降级为空结果。
+		let pagefindLoading = false;
+		async function loadPagefind() {
+			if (pagefindLoading || window.pagefind) return;
+			pagefindLoading = true;
+			try {
+				const pagefind = await import(scriptUrl);
+				await pagefind.options({ excerptLength: 20 });
+				window.pagefind = pagefind;
+				document.dispatchEvent(new CustomEvent("pagefindready"));
+			} catch (error) {
+				console.error("Failed to load Pagefind:", error);
+				window.pagefind = {
+					search: () => Promise.resolve({ results: [] }),
+					options: () => Promise.resolve(),
+				};
+				document.dispatchEvent(new CustomEvent("pagefindloaderror"));
+			}
+		}
+		window.__loadPagefind = loadPagefind;
+	</script>
+)}

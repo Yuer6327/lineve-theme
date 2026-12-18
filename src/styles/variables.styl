@@ -1,0 +1,91 @@
+/* utils */
+white(a)
+  rgba(255, 255, 255, a)
+
+black(a)
+  rgba(0, 0, 0, a)
+
+:root
+  --radius-large 0
+  --content-delay 150ms
+
+/* An util to define variables that vary with light and dark mode */
+define(vars)
+  :root
+    for key, value in vars
+      {key}: value[0]
+  :root.dark
+    for key, value in vars
+      if length(value) > 1
+        {key}: value[1]
+
+/* 旧变量名全部映射到《起句》token（定义在 qijv/tokens.css）。
+   这些变量只服务尚未被后续 WP 接管的旧组件；新样式直接使用 token。
+   不再读取 --hue：旧站的色相体系（绿色主色）整体退役。 */
+define({
+  --primary: var(--accent)
+  --page-bg: var(--paper)
+  --card-bg: var(--paper)
+
+  --btn-content: var(--ink)
+
+  --btn-regular-bg: var(--paper-2)
+  --btn-regular-bg-hover: var(--line)
+  --btn-regular-bg-active: var(--image-line)
+
+  --btn-plain-bg-hover: var(--paper-2)
+  --btn-plain-bg-active: var(--line)
+
+  --btn-card-bg-hover: var(--paper-2)
+  --btn-card-bg-active: var(--line)
+
+  --enter-btn-bg: var(--btn-regular-bg)
+  --enter-btn-bg-hover: var(--btn-regular-bg-hover)
+  --enter-btn-bg-active: var(--btn-regular-bg-active)
+
+  --deep-text: var(--ink)
+
+  --title-active: var(--accent)
+
+  --line-divider: var(--line)
+
+  --line-color: var(--line)
+  --meta-divider: var(--control-line)
+
+  --inline-code-color: var(--inline-code-ink)
+  --selection-bg: var(--selection)
+  --codeblock-selection: var(--selection)
+  --codeblock-bg: var(--code-bg)
+  --codeblock-topbar-bg: var(--code-bg)
+
+  --license-block-bg: var(--code-bg)
+
+  --link-underline: var(--control-line)
+  --link-hover: var(--accent)
+  --link-active: var(--accent-hover)
+
+  --float-panel-bg: var(--paper)
+
+  --scrollbar-bg-light: black(0.25)
+  --scrollbar-bg-hover-light: black(0.35)
+  --scrollbar-bg-active-light: black(0.45)
+
+  --scrollbar-bg-dark: white(0.22)
+  --scrollbar-bg-hover-dark: white(0.32)
+  --scrollbar-bg-active-dark: white(0.42)
+
+  --scrollbar-bg: var(--scrollbar-bg-light) var(--scrollbar-bg-dark)
+  --scrollbar-bg-hover: var(--scrollbar-bg-hover-light) var(--scrollbar-bg-hover-dark)
+  --scrollbar-bg-active: var(--scrollbar-bg-active-light) var(--scrollbar-bg-active-dark)
+
+  --admonitions-color-tip: var(--accent)
+  --admonitions-color-note: var(--muted)
+  --admonitions-color-important: var(--ink)
+  --admonitions-color-warning: var(--ink)
+  --admonitions-color-caution: var(--danger)
+
+  --toc-badge-bg: var(--paper-2)
+  --toc-btn-hover: var(--paper-2)
+  --toc-btn-active: var(--line)
+  --toc-width: calc((100vw - var(--page-width)) / 2 - 1rem)
+})

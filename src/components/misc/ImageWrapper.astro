@@ -1,0 +1,89 @@
+---
+import path from "node:path";
+
+interface Props {
+	id?: string;
+	src: string;
+	class?: string;
+	alt?: string;
+	position?: string;
+	basePath?: string;
+	fetchpriority?: "high" | "low" | "auto";
+	eager?: boolean;
+	width?: number;
+	height?: number;
+	/** 传入后：/assets 等公共路径若在 src 下有同名副本，则经 astro:assets 出小图；数字=单宽度，数组=多档 srcset */
+	optimizeWidth?: number | number[];
+	/** srcset 的 sizes 描述（配合数组 optimizeWidth 使用） */
+	sizes?: string;
+}
+
+import { Image } from "astro:assets";
+import { url } from "../../utils/url-utils";
+
+const { id, src, alt, position = "center", basePath = "/", fetchpriority, eager = false, width, height, optimizeWidth, sizes } = Astro.props;
+const loading = eager || fetchpriority === "high" ? "eager" : "lazy";
+const className = Astro.props.class;
+
+const isLocal = !(
+	src.startsWith("/") ||
+	src.startsWith("http") ||
+	src.startsWith("https") ||
+	src.startsWith("data:")
+);
+const isPublic = src.startsWith("/");
+
+// TODO temporary workaround for images dynamic import
+// https://github.com/withastro/astro/issues/3373
+// biome-ignore lint/suspicious/noImplicitAnyLet: <check later>
+let img;
+// 只匹配图片：此前用 "../../**" 会命中整个 src/**（含 styles/*.css、*.styl、*.md、*.ts），
+// 导致 ImageWrapper 被 MainGridLayout 引用时，把 src/styles 下所有样式当成"副作用模块"
+// 顺带打进全站 CSS（连零引用的 markdown-extend.styl 都在 dist 里）。
+// glob 键格式（../../assets/images/...、../../banner/...）不变，所有图片路径照旧可解析。
+const files = import.meta.glob<ImageMetadata>(
+	"../../**/*.{png,jpg,jpeg,webp,avif,gif,svg}",
+	{
+		import: "default",
+	},
+);
+if (isLocal) {
+	let normalizedPath = path
+		.normalize(path.join("../../", basePath, src))
+		.replace(/\\/g, "/");
+	const file = files[normalizedPath];
+	if (!file) {
+		console.error(
+			`\n[ERROR] Image file not found: ${normalizedPath.replace("../../", "src/")}`,
+		);
+	}
+	img = await file();
+}
+// optimizeWidth：公共路径在 src 下存在同名文件时改走 astro:assets 出小图；找不到则原样 <img>
+if (!img && optimizeWidth && isPublic) {
+	const normalizedPath = path
+		.normalize(path.join("../../", src))
+		.replace(/\\/g, "/");
+	const file = files[normalizedPath];
+	if (file) img = await file();
+}
+
+const imageClass = "w-full h-full object-cover";
+const imageStyle = `object-position: ${position}`;
+const isArr = Array.isArray(optimizeWidth);
+const singleW = isArr ? undefined : optimizeWidth;
+const multiW = isArr ? optimizeWidth : undefined;
+const responsive = Boolean(optimizeWidth || width);
+---
+<div id={id} class:list={[className, 'overflow-hidden relative', loading === 'lazy' && 'img-lazy']}>
+    <div class="transition absolute inset-0 dark:bg-black/10 bg-opacity-50 pointer-events-none"></div>
+    {img && <Image src={img} alt={alt || ""} class={imageClass} style={imageStyle}
+        layout={responsive ? "constrained" : undefined}
+        width={singleW || width}
+        height={optimizeWidth ? undefined : height}
+        widths={multiW}
+        sizes={sizes}
+        fetchpriority={fetchpriority} loading={loading} decoding="async" onload="this.parentElement.classList.add('is-loaded')" onerror="this.parentElement.classList.add('is-loaded')"/>}
+    {!img && !isLocal && <img src={isPublic ? url(src) : src} alt={alt || ""} class={imageClass} style={imageStyle} fetchpriority={fetchpriority} loading={loading} decoding="async" onload="this.parentElement.classList.add('is-loaded')" onerror="this.parentElement.classList.add('is-loaded')"/>}
+    {loading === 'lazy' && <span class="curve-loader" data-curve-loader aria-hidden="true"></span>}
+</div>

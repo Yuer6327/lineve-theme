@@ -1,0 +1,58 @@
+---
+import Footer from "@components/Footer.astro";
+import SideBar from "@components/widget/SideBar.astro";
+import SiteHeader from "@components/SiteHeader.astro";
+import type { MarkdownHeading } from "astro";
+import Layout from "./Layout.astro";
+
+interface Props {
+	title?: string;
+	banner?: string;
+	description?: string;
+	lang?: string;
+	setOGTypeArticle?: boolean;
+	ogImage?: string;
+	headings?: MarkdownHeading[];
+	/** 透传给 Layout：本页是否有评论区，用于按需加载评论门禁脚本 */
+	hasComment?: boolean;
+	/** 透传给 Layout：本页是否含公式，用于按需加载 katex.css */
+	hasMath?: boolean;
+}
+
+const {
+	title,
+	banner,
+	description,
+	lang,
+	setOGTypeArticle,
+	ogImage,
+	hasComment = false,
+	hasMath = false,
+} = Astro.props;
+---
+
+<Layout title={title} banner={banner} description={description} lang={lang} setOGTypeArticle={setOGTypeArticle} ogImage={ogImage} hasComment={hasComment} hasMath={hasMath}>
+	<slot slot="head" name="head"></slot>
+
+	<a class="skip" href="#swup-container">跳到正文</a>
+
+	<div class="shell">
+		<SiteHeader />
+
+		<div class="layout">
+			<main class="main transition-swup-fade" id="swup-container" tabindex="-1">
+				<!-- ReadLaterButton 的「落下」动画以该容器为参照；保留 id，去掉旧的入场类 -->
+				<div id="content-wrapper">
+					<slot></slot>
+				</div>
+			</main>
+
+			<SideBar />
+		</div>
+
+		<Footer />
+	</div>
+
+	<button type="button" class="side-tab" id="side-tab" aria-controls="side" aria-expanded="false">侧栏</button>
+	<div class="scrim" id="scrim"></div>
+</Layout>

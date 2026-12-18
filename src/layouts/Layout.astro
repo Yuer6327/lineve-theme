@@ -1,0 +1,2061 @@
+---
+import crypto from "node:crypto";
+import fs from "node:fs";
+import ConfigCarrier from "@components/ConfigCarrier.astro";
+import { commentConfig, profileConfig, siteConfig } from "@/config";
+import {
+	AUTO_MODE,
+	DARK_MODE,
+	DEFAULT_THEME,
+	LIGHT_MODE,
+	PAGE_WIDTH,
+} from "../constants/constants";
+import { defaultFavicons } from "../constants/icon";
+import type { Favicon } from "../types/config";
+import { url } from "../utils/url-utils";
+// 全站样式入口（唯一）。以下文件此前没有任何显式引用，只是被 ImageWrapper/FriendLinkCard
+// 里过宽的 import.meta.glob("../../**") 顺带命中 src/** 才被拉进构建，成了"事实上的全局样式"。
+// 现在改为在此显式引入，glob 同时收窄到图片扩展名 —— 条目与顺序均可控，且不再重复。
+// 顺序：变量必须最先（变量定义全部在 variables.styl）。
+// main.css 不在此处引入 —— markdown.css 会 @import 它（因为 markdown.css 里用了
+// `@apply link` / `@apply btn-regular-dark`，Tailwind 要求定义在同一次 PostCSS 处理内）。
+// 由 markdown.css 带回即可保证 main.css 只内联一次；两边都引会导致 main.css 完整重复一份。
+import "../styles/variables.styl";
+import "../styles/markdown.css";
+import "../styles/markdown-extend.styl";
+import "../styles/transition.css";
+import "../styles/scrollbar.css";
+import "../styles/twikoo.css";
+import "../styles/photoswipe.css";
+import "../styles/expressive-code.css";
+// JetBrains Mono（代码块字体）必须在全站引入，不能只放在 Markdown.astro 里。
+// 原因：本配置 updateHead: false，Swup 切页不更新 head。若字体 CSS 只随
+// Markdown 组件出现在部分页面，从首页 SPA 跳进含代码块的文章时拿不到 @font-face，
+// 代码块会回退到系统等宽字体 —— 属于可见的字体跳变。
+// （实测：只在 Markdown.astro 引入时字体 CSS 覆盖 37/45 页，收窄前是 45/45。）
+import "@fontsource-variable/jetbrains-mono";
+import "@fontsource-variable/jetbrains-mono/wght-italic.css";
+// KaTeX 样式不再无条件引入：全站 45 个页面里只有 2 个真正渲染公式
+// （posts/demo、posts/上海高中生物），而 katex.css 有 50.7KB raw / 10.5KB gz
+// 且带 20 个 @font-face。改为拿到 URL，仅在 hasMath 为真的页面输出 <link>。
+import katexCssUrl from "katex/dist/katex.css?url";
+import "../styles/mathgraph.css";
+// 《起句》新样式：必须排在全部旧样式之后（层叠与顺序约定见 docs/ui-reframe-implementation.md §1）。
+// tokens 最先（后续 qijv 文件与旧变量映射都引用它的 token）；base 是重置；legacy 把尚未被
+// 后续 WP 接管的旧组件拉到新色板；其余五个文件由 WP0-B / WP1 / WP2 / WP3 填充。
+import "../styles/qijv/tokens.css";
+import "../styles/qijv/base.css";
+import "../styles/qijv/legacy.css";
+import "../styles/qijv/header.css";
+import "../styles/qijv/shell.css";
+import "../styles/qijv/list.css";
+import "../styles/qijv/post.css";
+import "../styles/qijv/pages.css";
+
+interface Props {
+	title?: string;
+	banner?: string;
+	description?: string;
+	/** 本页是否有评论区（只有文章页为 true）。门禁脚本据此按需加载，避免在无评论页白下载。 */
+	hasComment?: boolean;
+	/** 本页是否含数学公式。决定是否输出 katex.css（构建期由 remark-detect-math 判定）。 */
+	hasMath?: boolean;
+	lang?: string;
+	setOGTypeArticle?: boolean;
+	ogImage?: string;
+}
+
+let { title, banner, description, lang, setOGTypeArticle, ogImage, hasComment = false, hasMath = false } = Astro.props;
+
+// 外壳视图：文章页为 post，其余为 page。SSR 输出在 <body data-view>，
+// Swup 切页时由 page:view 钩子同步（updateBodyClass: false）。
+const isPostPage = Astro.url.pathname.startsWith("/posts/");
+
+/**
+ * 评论门禁脚本的内容哈希。
+ * /js/* 的缓存策略是浏览器 24h / 边缘 7d，而这个文件名不带哈希，
+ * 改了内容不加版本号的话客户端会一直用旧缓存 —— 用内容哈希做 cache busting。
+ */
+const guardScriptFile = "public/js/twikoo-comment-guard.js";
+const guardScriptVersion = fs.existsSync(guardScriptFile)
+	? crypto.createHash("md5").update(fs.readFileSync(guardScriptFile)).digest("hex").slice(0, 8)
+	: "0";
+
+// defines global css variables
+// why doing this in Layout instead of GlobalStyles: https://github.com/withastro/astro/issues/6728#issuecomment-1502203757
+const configHue = siteConfig.themeColor.hue;
+
+let pageTitle: string;
+if (title) {
+	pageTitle = `${title} - ${siteConfig.title}`;
+} else {
+	pageTitle = `${siteConfig.title} - ${siteConfig.subtitle}`;
+}
+
+const favicons: Favicon[] =
+	siteConfig.favicon.length > 0 ? siteConfig.favicon : defaultFavicons;
+
+// const siteLang = siteConfig.lang.replace('_', '-')
+if (!lang) {
+	lang = `${siteConfig.lang}`;
+}
+const siteLang = lang.replace("_", "-");
+---
+
+<!DOCTYPE html>
+<html lang={siteLang}>
+	<head>
+
+		<title>{pageTitle}</title>
+
+		<meta charset="UTF-8" />
+		<meta name="description" content={description || pageTitle}>
+		<meta name="author" content={profileConfig.name}>
+
+		<meta property="og:site_name" content={siteConfig.title}>
+		<meta property="og:url" content={Astro.url}>
+		<meta property="og:title" content={pageTitle}>
+		<meta property="og:description" content={description || pageTitle}>
+		{ogImage && <meta property="og:image" content={new URL(ogImage, Astro.site).toString()}>}
+		{setOGTypeArticle ? (
+        <meta property="og:type" content="article" />
+        ) : (
+        <meta property="og:type" content="website" />
+        )}
+
+		<meta name="twitter:card" content="summary_large_image">
+		<meta property="twitter:url" content={Astro.url}>
+		<meta name="twitter:title" content={pageTitle}>
+		<meta name="twitter:description" content={description || pageTitle}>
+
+		<meta name="viewport" content="width=device-width" />
+		<meta name="generator" content={Astro.generator} />
+
+		{favicons.map(favicon => (
+			<link rel="icon"
+				  href={favicon.src.startsWith('/') ? url(favicon.src) : url('/' + favicon.src)}
+				  sizes={favicon.sizes}
+				  media={favicon.theme && `(prefers-color-scheme: ${favicon.theme})`}
+			/>
+		))}
+		<link rel="apple-touch-icon" href={url('/apple-touch-icon.png')}>
+
+		<!-- Set the theme before the page is rendered to avoid a flash -->
+		<script is:inline define:vars={{DEFAULT_THEME, LIGHT_MODE, DARK_MODE, AUTO_MODE, PAGE_WIDTH, configHue}}>
+			// Load the theme from local storage（缺省值由 constants.ts 的 DEFAULT_THEME 决定，现为深色；
+			// localStorage 已有值时尊重旧值）
+			const theme = localStorage.getItem('theme') || DEFAULT_THEME;
+			switch (theme) {
+				case LIGHT_MODE:
+					document.documentElement.classList.remove('dark');
+					break
+				case DARK_MODE:
+					document.documentElement.classList.add('dark');
+					break
+				case AUTO_MODE:
+					if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
+						document.documentElement.classList.add('dark');
+					} else {
+						document.documentElement.classList.remove('dark');
+					}
+			}
+
+			// Load the hue from local storage（--hue 仅保留给 ConfigCarrier 与尚未接管的旧组件）
+			const hue = localStorage.getItem('hue') || configHue;
+			document.documentElement.style.setProperty('--hue', hue);
+		</script>
+		<script is:inline define:vars={{
+			supabaseUrl: import.meta.env.PUBLIC_SUPABASE_URL ?? "",
+			supabaseKey: import.meta.env.PUBLIC_SUPABASE_ANON_KEY ?? ""
+		}}>
+			window.__SUPABASE_URL = supabaseUrl;
+			window.__SUPABASE_ANON_KEY = supabaseKey;
+		</script>
+		<style define:vars={{
+			configHue,
+			'page-width': `${PAGE_WIDTH}rem`,
+		}}></style>  <!-- defines global css variables. This will be applied to <html> <body> and some other elements idk why -->
+
+
+		<slot name="head"></slot>
+
+		<link rel="alternate" type="application/rss+xml" title={profileConfig.name} href={`${Astro.site}rss.xml`}/>
+
+		{/*
+			KaTeX 样式按需加载：只有含公式的文章页（构建期判定 hasMath）才输出这张表。
+			45 个页面里只有 2 个用到公式，其余 43 页省下 10.5KB gz + 一次请求。
+			id 供下方运行时守卫在 SPA 切页时按需注入（本配置 updateHead: false，Swup 不换 head）。
+		*/}
+		{hasMath && <link rel="stylesheet" href={katexCssUrl} id="katex-style" data-katex-href={katexCssUrl} />}
+
+		{/*
+			按页样式表守卫（KaTeX / Expressive Code 等）。
+			本站 Swup 是 updateHead: false（head 由服务端首屏决定，切页不换 head），由此产生两类问题：
+			  1) KaTeX 的 <link> 在 <head> 里 => SPA 跳到含公式页面时 head 不更新，样式永远不被应用；
+			  2) Expressive Code 的 <link> 由集成注入在 #swup-container 内 => 容器替换时会带入
+			     （所以不会丢），但要等切页后才开始下载，代码块会短暂无样式（FOUC）。
+			这里用一个小守卫同时解决两者：按 URL 幂等地注入样式表，不触碰其他 head 内容。
+			  * page:preload（preload: true 的 hover/触摸/聚焦预取）时，直接从已预取的下一页
+			    HTML 里取出所有 /_astro/*.css 提前注入 —— 点进去时已命中缓存，零等待、零 FOUC。
+			  * page:view 时兜底：内容里出现公式则补注入 KaTeX（首屏由服务端输出，不依赖本脚本）。
+			全部样式表都只在本页确实需要（或用户已表达意图去预取）时才加载。
+		*/}
+		<script is:inline define:vars={{ katexCssUrl }}>window.__katexHref = katexCssUrl;</script>
+		<!-- 守卫脚本外链化:内联版随每份 HTML 重复传输 ~7.5KB;幂等守卫走 /js/* 缓存 -->
+		<script is:inline src="/js/page-css-guard.js" defer></script>
+
+		<!-- banner 已是首屏 HTML 内 eager+fetchpriority=high 的响应式图（srcset 哈希随构建变化），不再单独 preload -->
+
+		<!-- JSXGraph for interactive math graphs (按需加载：仅含 .math-graph-canvas 的页面才注入) -->
+		<!-- Mermaid diagram renderer (always loaded for Swup compatibility) -->
+		<script is:inline src="/mermaid-render.js" defer></script>
+		<!--
+			view-counter：文章卡片的阅读量。属于可见内容，保持尽早加载（defer 不阻塞解析）。
+			curve-loader：懒加载图片与阅读量的曲线占位动画，是首屏可见的视觉元素
+			（图片本身靠 <img onload> 加 is-loaded 才显示，但占位动画要在图片就位前就画出来），
+			同样保持尽早加载。
+		-->
+		<script is:inline src="/js/curve-loader.js" defer></script>
+
+		{commentConfig.twikoo?.qualityGuard?.enable && hasComment && (
+			<>
+				{/* Jev 评论质量门禁：拦截提交前判定；关闭 qualityGuard.enable 即整体停用。
+				    仅在真正有评论区的页面加载 —— 全站 46 页里只有 35 篇文章页有 #tcomment，
+				    其余 11 页（首页/归档/关于/友链/项目/留言板等）此前都在白下载这 14.9KB。 */}
+				<script
+					is:inline
+					set:html={`window.__tkQualityGuard={"enabled":true,"path":"${commentConfig.twikoo.envPath ?? "/api/twikoo"}","guardPath":"/api/comment-guard"};`}
+				></script>
+				<script
+					is:inline
+					src={`/js/twikoo-comment-guard.js?v=${guardScriptVersion}`}
+					defer
+				></script>
+			</>
+		)}
+		{/* 访问统计默认关闭：如需接入，请在此处按环境变量注入自己的统计脚本 */}
+		<script is:inline set:html={"window.__analytics={umami:false};"}></script>
+	</head>
+	<body data-view={isPostPage ? "post" : "page"}>
+		<ConfigCarrier></ConfigCarrier>
+		<slot />
+
+		<!-- increase the page height during page transition to prevent the scrolling animation from jumping -->
+		<div id="page-height-extend" class="hidden h-[300vh]"></div>
+	</body>
+</html>
+
+<script>
+import 'overlayscrollbars/overlayscrollbars.css';
+import {
+	OverlayScrollbars,
+	// ScrollbarsHidingPlugin,
+	// SizeObserverPlugin,
+	// ClickScrollPlugin
+} from 'overlayscrollbars';
+import {getHue, getStoredTheme, setHue, setTheme} from "../utils/setting-utils";
+import { commentConfig, siteConfig } from '../config';
+import { installGithubImageRescue, resolveGithubAvatar } from '../scripts/img-rescue';
+import { installGithubCards } from '../scripts/github-card';
+import { githubChartRoutes, parseGithubAvatarUrl } from '../scripts/github-routes';
+import { raceImage } from '../scripts/route-race';
+
+/* Preload fonts */
+// (async function() {
+// 	try {
+// 		await Promise.all([
+// 			document.fonts.load("400 1em Roboto"),
+// 			document.fonts.load("700 1em Roboto"),
+// 		]);
+// 		document.body.classList.remove("hidden");
+// 	} catch (error) {
+// 		console.log("Failed to load fonts:", error);
+// 	}
+// })();
+
+/* TODO This is a temporary solution for style flicker issue when the transition is activated */
+/* issue link: https://github.com/withastro/astro/issues/8711, the solution get from here too */
+/* update: fixed in Astro 3.2.4 */
+/*
+function disableAnimation() {
+	const css = document.createElement('style')
+	css.appendChild(
+		document.createTextNode(
+			`*{
+              -webkit-transition:none!important;
+              -moz-transition:none!important;
+              -o-transition:none!important;
+              -ms-transition:none!important;
+              transition:none!important
+              }`
+		)
+	)
+	document.head.appendChild(css)
+
+	return () => {
+		// Force restyle
+		;(() => window.getComputedStyle(document.body))()
+
+		// Wait for next tick before removing
+		setTimeout(() => {
+			document.head.removeChild(css)
+		}, 1)
+	}
+}
+*/
+
+function loadTheme() {
+	const theme = getStoredTheme()
+	setTheme(theme)
+}
+
+function loadHue() {
+	setHue(getHue())
+}
+
+function initCustomScrollbar() {
+	const katexElements = document.querySelectorAll('.katex-display') as NodeListOf<HTMLElement>;
+
+	const katexObserverOptions = {
+		root: null,
+		rootMargin: '100px',
+		threshold: 0.1
+	};
+
+	const processKatexElement = (element: HTMLElement) => {
+		if (!element.parentNode) return;
+		if (element.hasAttribute('data-scrollbar-initialized')) return;
+
+		const container = document.createElement('div');
+		container.className = 'katex-display-container';
+		container.setAttribute('aria-label', 'scrollable container for formulas');
+
+		element.parentNode.insertBefore(container, element);
+		container.appendChild(element);
+
+		OverlayScrollbars(container, {
+			scrollbars: {
+				theme: 'scrollbar-base scrollbar-auto',
+				autoHide: 'leave',
+				autoHideDelay: 500,
+				autoHideSuspend: false
+			}
+		});
+
+		element.setAttribute('data-scrollbar-initialized', 'true');
+	};
+
+	if (window.__katexObserver) window.__katexObserver.disconnect();
+	const katexObserver = new IntersectionObserver((entries, observer) => {
+		entries.forEach(entry => {
+			if (entry.isIntersecting) {
+			processKatexElement(entry.target as HTMLElement);
+			observer.unobserve(entry.target);
+			}
+		});
+	}, katexObserverOptions);
+
+	window.__katexObserver = katexObserver;
+	katexElements.forEach(element => {
+		katexObserver.observe(element);
+	});
+}
+
+// ===================== Twikoo 评论（SDK 懒加载） =====================
+// Twikoo SDK 有 1MB（实测首屏下载要 7 秒），而它只有评论区用得到。
+// 改成「评论区接近视口才开始下载」，首屏完全不碰它。
+const twikooLazy: { started: boolean; waiters: Array<() => void> } = { started: false, waiters: [] };
+
+function loadTwikooSdk(onReady: () => void) {
+	if (typeof twikoo !== 'undefined' && window.__twikooLoaded) {
+		onReady();
+		return;
+	}
+	twikooLazy.waiters.push(onReady);
+	if (twikooLazy.started) {
+		return;
+	}
+	twikooLazy.started = true;
+
+	const script = document.createElement('script');
+	script.src = '/twikoo/twikoo.all.min.js';
+	script.setAttribute('data-cfasync', 'false');
+	script.async = true;
+	script.onload = () => {
+		window.__twikooLoaded = true;
+		const waiters = twikooLazy.waiters.splice(0);
+		waiters.forEach((fn) => {
+			try {
+				fn();
+			} catch (err) {
+				console.error('[twikoo] 初始化失败', err);
+			}
+		});
+	};
+	script.onerror = () => {
+		twikooLazy.started = false;
+		console.error('[twikoo] SDK 加载失败');
+	};
+	document.head.appendChild(script);
+}
+
+let stopTwikooExpand: (() => void) | null = null;
+
+// Twikoo 的「查看更多 / 收起」是 div，键盘不可达；补 tabindex/role，Enter/Space 触发 click。
+// Twikoo 挂载时会把 #tcomment 换成 #twikoo，所以先观察评论区容器，出现 #twikoo 后改观察它。
+// 切页时由 content:replace 断开观察器与 keydown 监听。
+function watchTwikooExpand(tcomment: HTMLElement) {
+	stopTwikooExpand?.();
+	const host = tcomment.parentElement ?? tcomment;
+	let observed: HTMLElement | null = null;
+	const root = () => host.querySelector<HTMLElement>('#twikoo') ?? host;
+	const enhance = () => {
+		root().querySelectorAll<HTMLElement>('.tk-expand').forEach((el) => {
+			if (el.getAttribute('tabindex') !== '0') el.setAttribute('tabindex', '0');
+			if (el.getAttribute('role') !== 'button') el.setAttribute('role', 'button');
+		});
+	};
+	const onKeydown = (e: KeyboardEvent) => {
+		if (e.key !== 'Enter' && e.key !== ' ') return;
+		const target = e.target as HTMLElement | null;
+		const expand = target?.closest?.('.tk-expand') as HTMLElement | null;
+		if (!expand || !host.contains(expand)) return;
+		e.preventDefault();
+		expand.click();
+	};
+	const observer = new MutationObserver(() => {
+		if (!host.isConnected) {
+			stop();
+			return;
+		}
+		const next = root();
+		if (next !== observed) {
+			observer.disconnect();
+			observer.observe(next, { childList: true, subtree: true });
+			observed = next;
+		}
+		enhance();
+	});
+	function stop() {
+		observer.disconnect();
+		host.removeEventListener('keydown', onKeydown);
+		if (stopTwikooExpand === stop) stopTwikooExpand = null;
+	}
+	host.addEventListener('keydown', onKeydown);
+	observer.observe(host, { childList: true, subtree: true });
+	observed = host;
+	enhance();
+	stopTwikooExpand = stop;
+}
+
+function mountTwikoo(tcomment: HTMLElement) {
+	if (tcomment.hasAttribute('data-twikoo-initialized')) {
+		return;
+	}
+	// Swup 可能已经换页，这时旧的容器已脱离文档
+	if (!tcomment.isConnected) {
+		return;
+	}
+	tcomment.setAttribute('data-twikoo-initialized', 'true');
+
+	const path = window.location.pathname;
+	// 清理旧的评论容器内容
+	tcomment.innerHTML = '';
+	watchTwikooExpand(tcomment);
+	// 头像映射对所有读者生效；要在 twikoo.init 把 #tcomment 换成 #twikoo 之前取它的父容器
+	startAvatarOverride(tcomment);
+
+	// 质量门禁开启时走同域代理（functions/api/twikoo.ts），否则退回直连后端。
+	// 注意：本地 astro dev 不加载 Pages Functions，代理不可用，所以 localhost 一律直连后端，
+	// 否则本地开发时评论会整块加载不出来。
+	const isLocalDev = /^(localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0)$/.test(window.location.hostname);
+	const guardOn = commentConfig.twikoo?.qualityGuard?.enable !== false;
+	const proxyPath = commentConfig.twikoo?.envPath;
+	const useProxy = guardOn && !!proxyPath && !isLocalDev;
+	const envId = useProxy
+		? `${window.location.origin}${proxyPath}`
+		: (commentConfig.twikoo?.envId ?? '');
+
+	// 统一登录身份预填：登录用户评论免填昵称邮箱（评论头像映射见 startAvatarOverride，对所有读者生效）
+	const applyIdentity = async () => {
+		if (isLocalDev) return null;
+		try {
+			// 复用侧栏账户面板发起的同一次身份请求（AccountPanel.astro 挂的 window.__getIdentity 单飞 fetch）
+			const shared = (window as any).__getIdentity as (() => Promise<any>) | undefined;
+			const identity = shared
+				? await shared()
+				: await (await fetch('/api/comment-identity', { headers: { 'cache-control': 'no-cache' } })).json();
+			if (identity?.loggedIn) {
+				try {
+					const prev = JSON.parse(localStorage.getItem('twikoo') || '{}');
+					localStorage.setItem('twikoo', JSON.stringify({ ...prev, nick: identity.username, mail: identity.mail, link: '' }));
+				} catch {}
+			}
+			return identity;
+		} catch {
+			return null;
+		}
+	};
+
+	applyIdentity().finally(() => {
+		twikoo.init({
+			envId: envId,
+			el: '#tcomment',
+			path: path,
+			onCommentLoaded: () => {
+				// 服务端已按质量序返回，这里是「加载更多」后的兜底重排
+				if (useProxy) (window as any).__tkApplyQualitySort?.();
+			},
+		});
+	});
+}
+
+// 评论区头像映射：评论系统按邮箱哈希给出 WeAvatar 头像。统一账号评论用的是合成邮箱，
+// WeAvatar 只能给出首字母图；这里把设置了头像（上传 / 外链 / 已验证邮箱）的统一账号换成
+// 其统一头像，其余保持 WeAvatar。要点：
+//   1) Twikoo 1.7 起按 sha256（64 位）出头像，旧评论是 md5（32 位），两种都认；
+//   2) twikoo.init（Vue 2 的 $mount）会把 #tcomment 整个换成 #twikoo，所以观察它的父容器；
+//   3) 统一头像是公开的，所有读者都换，不只是已登录的人；
+//   4) 按哈希缓存，只查没查过的；查询失败本页不再重试，下次进入评论区再查；切页时断开观察器。
+const AVATAR_HASH_RE = /\/avatar\/([0-9a-f]{64}|[0-9a-f]{32})(?![0-9a-f])/;
+const avatarMap = new Map<string, string | null>(); // 哈希 → 统一头像地址；null = 没有或正在查
+const avatarFailed = new Set<string>(); // 查询失败的哈希
+const avatarUrls = new Set<string>(); // 已换上的统一头像地址
+const avatarGithubResolved = new Map<string, string | null>(); // GitHub 头像哈希 → 胜出地址；null = 全部线路失败
+const avatarGithubPending = new Set<string>(); // 正在竞速的 GitHub 头像哈希
+let avatarObserver: MutationObserver | null = null;
+let avatarTimer: ReturnType<typeof setTimeout> | null = null;
+
+function stopAvatarOverride() {
+	avatarObserver?.disconnect();
+	avatarObserver = null;
+	if (avatarTimer) clearTimeout(avatarTimer);
+	avatarTimer = null;
+}
+
+function avatarImgs(host: HTMLElement): HTMLImageElement[] {
+	return Array.from(host.querySelectorAll<HTMLImageElement>('img.tk-avatar-img'));
+}
+
+function avatarHashOf(img: HTMLImageElement): string | null {
+	const src = img.getAttribute('src') || '';
+	if (!src || avatarUrls.has(src)) return null;
+	return AVATAR_HASH_RE.exec(src)?.[1] ?? null;
+}
+
+function setAvatarSrc(img: HTMLImageElement, url: string) {
+	if (img.getAttribute('src') === url) return;
+	const reduce = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+	if (reduce) {
+		img.setAttribute('src', url);
+		return;
+	}
+	img.classList.remove('qj-avatar-fade-in');
+	img.classList.add('qj-avatar-fade');
+	let done = false;
+	let fallbackTimer: ReturnType<typeof setTimeout> | null = null;
+	const finish = () => {
+		if (done) return;
+		done = true;
+		if (fallbackTimer) clearTimeout(fallbackTimer);
+		img.removeEventListener('load', finish);
+		img.removeEventListener('error', finish);
+		void img.offsetWidth;
+		img.classList.add('qj-avatar-fade-in');
+	};
+	img.addEventListener('load', finish);
+	img.addEventListener('error', finish);
+	fallbackTimer = setTimeout(finish, 800); // 极端情况下没有 load / error 事件时兜底显示
+	img.setAttribute('src', url);
+}
+
+function avatarDisplayPx(img: HTMLImageElement): number {
+	try {
+		const rect = img.getBoundingClientRect();
+		if (rect.width > 0) return rect.width;
+	} catch {}
+	return 32;
+}
+
+function applyAvatarMap(host: HTMLElement) {
+	for (const img of avatarImgs(host)) {
+		const hash = avatarHashOf(img);
+		const url = hash ? avatarMap.get(hash) : null;
+		if (!hash || !url) continue;
+		if (avatarGithubResolved.has(hash)) {
+			const winner = avatarGithubResolved.get(hash);
+			if (winner) setAvatarSrc(img, winner);
+			continue;
+		}
+		if (parseGithubAvatarUrl(url)) {
+			if (avatarGithubPending.has(hash)) continue;
+			avatarGithubPending.add(hash);
+			resolveGithubAvatar(url, avatarDisplayPx(img))
+				.then((winner) => {
+					avatarGithubPending.delete(hash);
+					avatarGithubResolved.set(hash, winner);
+					if (winner) avatarUrls.add(winner);
+					if (host.isConnected) applyAvatarMap(host);
+				})
+				.catch(() => {
+					avatarGithubPending.delete(hash);
+					avatarGithubResolved.set(hash, null);
+				});
+			continue;
+		}
+		// 非 GitHub 地址（auth 站等）保持第 3 轮评审通过时的行为：立即换 src，不做渐显
+		if (img.getAttribute('src') !== url) img.setAttribute('src', url);
+	}
+}
+
+function startAvatarOverride(tcomment: HTMLElement) {
+	stopAvatarOverride();
+	const host = tcomment.parentElement ?? tcomment;
+	for (const hash of avatarFailed) avatarMap.delete(hash);
+	avatarFailed.clear();
+
+	const lookup = () => {
+		avatarTimer = null;
+		if (!host.isConnected) {
+			stopAvatarOverride();
+			return;
+		}
+		applyAvatarMap(host);
+		const pending: string[] = [];
+		for (const img of avatarImgs(host)) {
+			const hash = avatarHashOf(img);
+			if (hash && !avatarMap.has(hash) && !pending.includes(hash)) pending.push(hash);
+		}
+		if (!pending.length) return;
+		const batch = pending.slice(0, 100);
+		for (const hash of batch) avatarMap.set(hash, null);
+		fetch('/api/comment-avatars', {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ hashes: batch }),
+			signal: 'timeout' in AbortSignal ? AbortSignal.timeout(8000) : undefined,
+		})
+			.then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+			.then((map: Record<string, unknown> | null) => {
+				for (const hash of batch) {
+					const url = map?.[hash];
+					if (typeof url === 'string' && url.startsWith('https://')) {
+						avatarMap.set(hash, url);
+						// GitHub 头像先竞速找可用地址，胜出后再记入 avatarUrls；其它地址沿用原逻辑
+						if (!parseGithubAvatarUrl(url)) avatarUrls.add(url);
+					}
+				}
+				if (host.isConnected) applyAvatarMap(host);
+			})
+			.catch(() => {
+				for (const hash of batch) avatarFailed.add(hash);
+			});
+		if (pending.length > batch.length) schedule();
+	};
+	const schedule = () => {
+		if (avatarTimer) clearTimeout(avatarTimer);
+		avatarTimer = setTimeout(lookup, 300);
+	};
+	avatarObserver = new MutationObserver(() => {
+		applyAvatarMap(host);
+		schedule();
+	});
+	avatarObserver.observe(host, { childList: true, subtree: true, attributes: true, attributeFilter: ['src'] });
+	schedule();
+}
+
+// 初始化 Twikoo 评论：双触发
+//   1) 页面 load 完成 + 浏览器空闲 → 主动预下载 SDK（此时首屏内容已经就绪，不影响体验）
+//   2) 评论区接近视口 → 立即（用户主动滚过来，优先级最高）
+// 两者谁先触发就加载谁，既不会让首屏背着 1MB 的库，滚到评论区时也基本已经就绪、无需等待。
+function initTwikoo() {
+	const tcomment = document.getElementById('tcomment');
+	if (!tcomment) {
+		return;
+	}
+	if (tcomment.hasAttribute('data-twikoo-initialized')) {
+		return;
+	}
+
+	let started = false;
+	const start = () => {
+		if (started) return;
+		started = true;
+		loadTwikooSdk(() => mountTwikoo(tcomment));
+	};
+
+	// 触发源 2：评论区接近视口（提前 1000px）
+	if ('IntersectionObserver' in window) {
+		const observer = new IntersectionObserver(
+			(entries) => {
+				for (const entry of entries) {
+					if (entry.isIntersecting) {
+						observer.disconnect();
+						start();
+						return;
+					}
+				}
+			},
+			{ rootMargin: '1000px 0px' },
+		);
+		observer.observe(tcomment);
+	} else {
+		start();
+	}
+
+	// 触发源 1：load 后空闲时预加载
+	const prefetch = () => {
+		const idle = window.requestIdleCallback
+			? (fn: () => void) => window.requestIdleCallback(fn, { timeout: 3000 })
+			: (fn: () => void) => setTimeout(fn, 1000);
+		idle(start);
+	};
+	if (document.readyState === 'complete') {
+		prefetch();
+	} else {
+		window.addEventListener('load', prefetch, { once: true });
+	}
+}
+
+// ===================== 文章反应功能 =====================
+async function generateFingerprint() {
+	const components = [
+		navigator.userAgent,
+		screen.width + 'x' + screen.height,
+		String(screen.colorDepth),
+		String(new Date().getTimezoneOffset()),
+		navigator.language,
+		String(navigator.hardwareConcurrency || ''),
+		String((navigator as any).deviceMemory || ''),
+	];
+	try {
+		const canvas = document.createElement('canvas');
+		canvas.width = 200;
+		canvas.height = 50;
+		const ctx = canvas.getContext('2d');
+		if (ctx) {
+			ctx.textBaseline = 'top';
+			ctx.font = '14px Arial';
+			ctx.fillStyle = '#f60';
+			ctx.fillRect(125, 1, 62, 20);
+			ctx.fillStyle = '#069';
+			ctx.fillText('fingerprint', 2, 15);
+			components.push(canvas.toDataURL());
+		}
+	} catch (e) { /* ignore */ }
+	try {
+		const gl = document.createElement('canvas').getContext('webgl');
+		if (gl) {
+			const debugInfo = gl.getExtension('WEBGL_debug_renderer_info');
+			if (debugInfo) {
+				components.push(String(gl.getParameter(debugInfo.UNMASKED_RENDERER_WEBGL)));
+			}
+		}
+	} catch (e) { /* ignore */ }
+	const data = components.join('|||');
+	const hashBuffer = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(data));
+	return Array.from(new Uint8Array(hashBuffer))
+		.map(b => b.toString(16).padStart(2, '0'))
+		.join('');
+}
+
+async function getFingerprint() {
+	let fp = localStorage.getItem('reactions_fp');
+	if (!fp) {
+		fp = await generateFingerprint();
+		localStorage.setItem('reactions_fp', fp);
+	}
+	return fp;
+}
+
+async function initReactions() {
+	const container = document.getElementById('post-reactions');
+	if (!container || container.dataset.initialized === 'true') return;
+
+	// Cancel any stale in-flight request
+	const existingController = (container as any).__abortController;
+	if (existingController) existingController.abort();
+	const controller = new AbortController();
+	(container as any).__abortController = controller;
+
+	const slug = container.dataset.postSlug;
+	if (!slug) return;
+
+	const supabaseUrl = (window as any).__SUPABASE_URL;
+	const supabaseKey = (window as any).__SUPABASE_ANON_KEY;
+	if (!supabaseUrl || !supabaseKey) return;
+
+	container.dataset.initialized = 'true';
+
+	try {
+		const fingerprint = await getFingerprint();
+
+		// Fetch all reactions for this post
+		const resp = await fetch(
+			`${supabaseUrl}/rest/v1/reactions?post_slug=eq.${encodeURIComponent(slug)}&select=emoji,fingerprint`,
+			{
+				headers: {
+					'apikey': supabaseKey,
+					'Authorization': `Bearer ${supabaseKey}`,
+				},
+				signal: controller.signal,
+			}
+		);
+
+		if (!resp.ok) return;
+		const rows = await resp.json() as Array<{ emoji: string; fingerprint: string }>;
+
+		// Count emojis and identify user's existing votes
+		const counts: Record<string, number> = {};
+		const userVotes = new Set<string>();
+		for (const row of rows) {
+			counts[row.emoji] = (counts[row.emoji] || 0) + 1;
+			if (row.fingerprint === fingerprint) {
+				userVotes.add(row.emoji);
+			}
+		}
+
+		// Update DOM
+		const buttons = container.querySelectorAll('.reaction-btn') as NodeListOf<HTMLButtonElement>;
+		buttons.forEach(btn => {
+			const emoji = btn.dataset.emoji!;
+			btn.disabled = false;
+			const countEl = btn.querySelector('.reaction-count')!;
+			const count = counts[emoji] || 0;
+			countEl.textContent = String(count);
+
+			if (userVotes.has(emoji)) {
+				btn.classList.add('voted');
+			}
+
+			btn.addEventListener('click', async function handleClick() {
+				if (btn.classList.contains('pending')) return;
+				btn.classList.add('pending');
+
+				const cache = JSON.parse(localStorage.getItem('reactions_votes') || '{}');
+				const alreadyVoted = cache[slug] && cache[slug][emoji];
+
+				// Toggle vote direction
+				const adding = !alreadyVoted;
+
+				// Optimistic UI
+				btn.classList.toggle('voted', adding);
+				const prevText = countEl.textContent;
+				const current = parseInt(prevText) || 0;
+				countEl.textContent = String(Math.max(0, adding ? current + 1 : current - 1));
+
+				try {
+					let ok: boolean;
+					if (adding) {
+						const r = await fetch(`${supabaseUrl}/rest/v1/reactions`, {
+							method: 'POST',
+							headers: {
+								'apikey': supabaseKey,
+								'Authorization': `Bearer ${supabaseKey}`,
+								'Content-Type': 'application/json',
+								'Prefer': 'return=minimal',
+							},
+							body: JSON.stringify({ post_slug: slug, emoji, fingerprint }),
+							signal: controller.signal,
+						});
+						ok = r.ok || r.status === 409;
+					} else {
+						const r = await fetch(
+							`${supabaseUrl}/rest/v1/reactions?post_slug=eq.${encodeURIComponent(slug)}&emoji=eq.${encodeURIComponent(emoji)}&fingerprint=eq.${encodeURIComponent(fingerprint)}`,
+							{
+								method: 'DELETE',
+								headers: {
+									'apikey': supabaseKey,
+									'Authorization': `Bearer ${supabaseKey}`,
+								},
+								signal: controller.signal,
+							}
+						);
+						ok = r.ok;
+					}
+
+					if (ok) {
+						if (!cache[slug]) cache[slug] = {};
+						if (adding) cache[slug][emoji] = true;
+						else delete cache[slug][emoji];
+						localStorage.setItem('reactions_votes', JSON.stringify(cache));
+					} else {
+						btn.classList.toggle('voted', !adding);
+						countEl.textContent = prevText;
+					}
+				} catch (e) {
+					if ((e as Error).name === 'AbortError') return;
+					btn.classList.toggle('voted', !adding);
+					countEl.textContent = prevText;
+				} finally {
+					btn.classList.remove('pending');
+				}
+			});
+		});
+	} catch (e) {
+		if ((e as Error).name === 'AbortError') return;
+		// Network error — buttons stay disabled with · placeholder
+	}
+}
+
+// ===================== 留言板功能 =====================
+async function initBoardMessages() {
+	const container = document.getElementById('board-messages');
+	if (!container || container.dataset.initialized === 'true') return;
+
+	const existingController = (container as any).__abortController;
+	if (existingController) existingController.abort();
+	const controller = new AbortController();
+	(container as any).__abortController = controller;
+
+	const supabaseUrl = (window as any).__SUPABASE_URL;
+	const supabaseKey = (window as any).__SUPABASE_ANON_KEY;
+	if (!supabaseUrl || !supabaseKey) return;
+
+	container.dataset.initialized = 'true';
+	const PAGE_SIZE = 20;
+
+	const fingerprint = await getFingerprint();
+
+	function timeAgo(dateStr: string): string {
+		const seconds = Math.floor((Date.now() - new Date(dateStr).getTime()) / 1000);
+		if (seconds < 60) return '刚刚';
+		const minutes = Math.floor(seconds / 60);
+		if (minutes < 60) return `${minutes}分钟前`;
+		const hours = Math.floor(minutes / 60);
+		if (hours < 24) return `${hours}小时前`;
+		const days = Math.floor(hours / 24);
+		if (days < 30) return `${days}天前`;
+		const months = Math.floor(days / 30);
+		return `${months}个月前`;
+	}
+
+	function escapeHtml(text: string): string {
+		const div = document.createElement('div');
+		div.textContent = text;
+		return div.innerHTML;
+	}
+
+	async function resolveAvatarUrl(raw: string): Promise<string> {
+		const trimmed = raw.trim();
+		if (!trimmed) return '';
+		// 邮箱 → loli.net Gravatar 镜像 (SHA-256)
+		if (trimmed.includes('@')) {
+			const encoder = new TextEncoder();
+			const data = encoder.encode(trimmed.toLowerCase());
+			const hashBuffer = await crypto.subtle.digest('SHA-256', data);
+			const hash = Array.from(new Uint8Array(hashBuffer)).map(b => b.toString(16).padStart(2, '0')).join('');
+			return `https://gravatar.loli.net/avatar/${hash}?d=404`;
+		}
+		// 直链
+		return trimmed;
+	}
+
+	function getAvatarHtml(avatarUrl: string, nickname: string): string {
+		const firstChar = (nickname || '匿').charAt(0);
+		if (avatarUrl) {
+			return `<div class="board-msg-avatar">
+				<img src="${escapeHtml(avatarUrl)}" alt=""
+					onerror="this.parentElement.innerHTML='<span class=\\'board-msg-avatar-fallback\\'>${escapeHtml(firstChar)}</span>'" />
+			</div>`;
+		}
+		return `<div class="board-msg-avatar board-msg-avatar--initial">${escapeHtml(firstChar)}</div>`;
+	}
+
+	function createMessageEl(msg: any, animate: boolean): HTMLElement {
+		const el = document.createElement('div');
+		el.className = animate ? 'msg-enter board-msg' : 'board-msg';
+		el.dataset.msgId = msg.id;
+		const isOwner = msg.fingerprint === fingerprint;
+		el.innerHTML = `
+			<div class="board-msg-row">
+				${getAvatarHtml(msg.avatar || '', msg.nickname || '匿名')}
+				<div class="board-msg-main">
+					<div class="board-msg-head">
+						<span class="board-msg-name">${escapeHtml(msg.nickname || '匿名')}</span>
+						<span class="board-msg-time">${timeAgo(msg.created_at)}</span>
+						${isOwner ? '<button class="board-delete-btn board-msg-delete" data-id="' + msg.id + '">删除</button>' : ''}
+					</div>
+					<div class="board-msg-body">${escapeHtml(msg.content)}</div>
+				</div>
+			</div>
+		`;
+		return el;
+	}
+
+	async function fetchMessages(offset: number, limit: number) {
+		const resp = await fetch(
+			`${supabaseUrl}/rest/v1/messages?select=id,content,nickname,avatar,fingerprint,created_at&order=created_at.desc&limit=${limit}&offset=${offset}`,
+			{ headers: { 'apikey': supabaseKey, 'Authorization': `Bearer ${supabaseKey}` }, signal: controller.signal }
+		);
+		if (!resp.ok) throw new Error(`Fetch failed: ${resp.status}`);
+		return await resp.json();
+	}
+
+	// --- Compose area interaction ---
+	const collapsed = document.getElementById('compose-collapsed');
+	const expanded = document.getElementById('compose-expanded');
+	const textarea = document.getElementById('compose-textarea') as HTMLTextAreaElement;
+	const nicknameInput = document.getElementById('compose-nickname') as HTMLInputElement;
+	const avatarInput = document.getElementById('compose-avatar') as HTMLInputElement;
+	const avatarPreview = document.getElementById('compose-avatar-preview');
+	const charCount = document.getElementById('char-count');
+	const submitBtn = document.getElementById('compose-submit') as HTMLButtonElement;
+	const cancelBtn = document.getElementById('compose-cancel');
+	const errorEl = document.getElementById('board-error');
+
+	// 恢复 localStorage 中保存的昵称和头像
+	const savedNickname = localStorage.getItem('board_nickname');
+	const savedAvatar = localStorage.getItem('board_avatar');
+	if (savedNickname && nicknameInput) nicknameInput.value = savedNickname;
+	if (savedAvatar && avatarInput) avatarInput.value = savedAvatar;
+	updateAvatarPreview();
+
+	function expandCompose() {
+		if (!collapsed || !expanded) return;
+		collapsed.classList.add('hidden');
+		expanded.classList.add('expanded');
+		textarea?.focus();
+	}
+
+	function collapseCompose() {
+		if (!collapsed || !expanded) return;
+		expanded.classList.remove('expanded');
+		collapsed.classList.remove('hidden');
+		if (textarea) textarea.value = '';
+		if (charCount) charCount.textContent = '0 / 200';
+		if (errorEl) errorEl.classList.add('hidden');
+		if (submitBtn) { submitBtn.classList.add('opacity-50'); submitBtn.classList.add('pointer-events-none'); }
+		// 保留昵称和头像不清除
+	}
+
+	async function updateAvatarPreview() {
+		if (!avatarPreview) return;
+		const raw = avatarInput?.value.trim() || '';
+		if (!raw) {
+			avatarPreview.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24"><path fill="currentColor" d="M12 12q-1.65 0-2.825-1.175T8 8q0-1.65 1.175-2.825T12 4q1.65 0 2.825 1.175T16 8q0 1.65-1.175 2.825T12 12m-8 8v-2.8q0-.85.425-1.562T5.6 14.55q1.55-.775 3.15-1.163T12 13q1.65 0 3.25.388t3.15 1.162q.725.375 1.15 1.088T20 17.2V20z"/></svg>';
+			return;
+		}
+		const url = await resolveAvatarUrl(raw);
+		if (url) {
+			avatarPreview.innerHTML = `<img src="${escapeHtml(url)}" alt="" onerror="this.parentElement.innerHTML='<span class=\\'board-avatar-fallback\\'>?</span>'" />`;
+		}
+	}
+
+	collapsed?.addEventListener('click', expandCompose);
+	// 键盘可达：折叠态是 div 模拟按钮，Enter/Space 展开
+	collapsed?.addEventListener('keydown', (e) => {
+		if (e.key === 'Enter' || e.key === ' ') {
+			e.preventDefault();
+			expandCompose();
+		}
+	});
+	cancelBtn?.addEventListener('click', collapseCompose);
+
+	let avatarDebounce: ReturnType<typeof setTimeout>;
+	avatarInput?.addEventListener('input', () => {
+		clearTimeout(avatarDebounce);
+		avatarDebounce = setTimeout(updateAvatarPreview, 500);
+	});
+
+	textarea?.addEventListener('input', () => {
+		const len = textarea.value.length;
+		if (charCount) charCount.textContent = `${len} / 200`;
+		if (submitBtn) {
+			if (len > 0 && len <= 200) {
+				submitBtn.classList.remove('opacity-50', 'pointer-events-none');
+			} else {
+				submitBtn.classList.add('opacity-50', 'pointer-events-none');
+			}
+		}
+	});
+
+	// --- Submit ---
+	submitBtn?.addEventListener('click', async () => {
+		const content = textarea?.value.trim();
+		if (!content || content.length === 0 || content.length > 200) return;
+
+		// 关键词过滤
+		if (content.includes('徐博闻')) {
+			if (errorEl) { errorEl.textContent = '内容包含不允许的词汇'; errorEl.classList.remove('hidden'); }
+			return;
+		}
+
+		// 30秒冷却
+		const lastSubmit = localStorage.getItem('board_last_submit');
+		if (lastSubmit) {
+			const elapsed = Date.now() - parseInt(lastSubmit);
+			if (elapsed < 30000) {
+				if (errorEl) { errorEl.textContent = `操作太频繁，请${Math.ceil((30000 - elapsed) / 1000)}秒后再试`; errorEl.classList.remove('hidden'); }
+				return;
+			}
+		}
+
+		const nickname = nicknameInput?.value.trim() || '匿名';
+		const avatarRaw = avatarInput?.value.trim() || '';
+		submitBtn.disabled = true;
+		submitBtn.textContent = '发布中...';
+		if (errorEl) errorEl.classList.add('hidden');
+
+		try {
+			const avatar = avatarRaw ? await resolveAvatarUrl(avatarRaw) : '';
+			const resp = await fetch(`${supabaseUrl}/rest/v1/messages`, {
+				method: 'POST',
+				headers: { 'apikey': supabaseKey, 'Authorization': `Bearer ${supabaseKey}`, 'Content-Type': 'application/json', 'Prefer': 'return=representation' },
+				body: JSON.stringify({ content, nickname, avatar, fingerprint }),
+				signal: controller.signal,
+			});
+			if (!resp.ok) throw new Error(`Submit failed: ${resp.status}`);
+
+			const [newMsg] = await resp.json();
+			// 保存昵称和头像到 localStorage
+			localStorage.setItem('board_nickname', nickname);
+			if (avatarRaw) localStorage.setItem('board_avatar', avatarRaw);
+			collapseCompose();
+
+			// 移除空状态
+			const emptyEl = document.getElementById('board-empty');
+			if (emptyEl) emptyEl.classList.add('hidden');
+
+			// 插入新消息
+			const card = createMessageEl(newMsg, true);
+			container.prepend(card);
+			container.dataset.offset = String(parseInt(container.dataset.offset || '0') + 1);
+
+			// 更新计数
+			const countEl = document.getElementById('board-count');
+			if (countEl) {
+				const current = parseInt(countEl.textContent?.replace(/\D/g, '') || '0');
+				countEl.textContent = `共 ${current + 1} 条`;
+			}
+
+			localStorage.setItem('board_last_submit', String(Date.now()));
+		} catch (e) {
+			if ((e as Error).name === 'AbortError') return;
+			if (errorEl) { errorEl.textContent = '发布失败，请重试'; errorEl.classList.remove('hidden'); }
+		} finally {
+			submitBtn.disabled = false;
+			submitBtn.textContent = '发布';
+		}
+	});
+
+	// --- Initial load ---
+	try {
+		const messages = await fetchMessages(0, PAGE_SIZE);
+		const loadingEl = document.getElementById('board-loading');
+		if (loadingEl) loadingEl.remove();
+
+		// 更新计数
+		const countEl = document.getElementById('board-count');
+		if (countEl && messages.length > 0) countEl.textContent = `共 ${messages.length} 条`;
+
+		if (messages.length === 0) {
+			const emptyEl = document.getElementById('board-empty');
+			if (emptyEl) { emptyEl.classList.remove('hidden'); emptyEl.classList.add('flex'); }
+		} else {
+			messages.forEach((msg: any) => {
+				container.appendChild(createMessageEl(msg, true));
+			});
+			if (messages.length >= PAGE_SIZE) {
+				document.getElementById('board-load-more-area')?.classList.remove('hidden');
+				document.getElementById('board-load-more-area')?.classList.add('flex');
+			}
+		}
+		container.dataset.offset = String(messages.length);
+	} catch (e) {
+		if ((e as Error).name === 'AbortError') return;
+		const loadingEl = document.getElementById('board-loading');
+		if (loadingEl) loadingEl.innerHTML = '<div class="board-load-error">加载失败，请刷新重试</div>';
+	}
+
+	// --- Load more ---
+	document.getElementById('board-load-more')?.addEventListener('click', async () => {
+		const btnArea = document.getElementById('board-load-more-area');
+		const loadingMore = document.getElementById('board-load-more-loading');
+		btnArea?.classList.add('hidden');
+		btnArea?.classList.remove('flex');
+		loadingMore?.classList.remove('hidden');
+		loadingMore?.classList.add('flex');
+
+		try {
+			const offset = parseInt(container.dataset.offset || '0');
+			const messages = await fetchMessages(offset, PAGE_SIZE);
+			messages.forEach((msg: any) => container.appendChild(createMessageEl(msg, true)));
+			container.dataset.offset = String(offset + messages.length);
+
+			// 更新计数
+			const countEl = document.getElementById('board-count');
+			if (countEl) countEl.textContent = `共 ${offset + messages.length} 条`;
+
+			loadingMore?.classList.add('hidden');
+			loadingMore?.classList.remove('flex');
+
+			if (messages.length < PAGE_SIZE) {
+				const noMore = document.getElementById('board-no-more');
+				if (noMore) noMore.classList.remove('hidden');
+			} else {
+				btnArea?.classList.remove('hidden');
+				btnArea?.classList.add('flex');
+			}
+		} catch (e) {
+			if ((e as Error).name === 'AbortError') return;
+			loadingMore?.classList.add('hidden');
+			loadingMore?.classList.remove('flex');
+			btnArea?.classList.remove('hidden');
+			btnArea?.classList.add('flex');
+		}
+	});
+
+	// --- Delete (event delegation) ---
+	container.addEventListener('click', async (e) => {
+		const target = e.target as HTMLElement;
+		if (!target.classList.contains('board-delete-btn')) return;
+		const msgId = target.dataset.id;
+		if (!msgId || !confirm('确定要删除这条留言吗？')) return;
+		// 请求期间禁用，防止连点重复 DELETE
+		if (target.dataset.deleting === '1') return;
+		target.dataset.deleting = '1';
+		target.disabled = true;
+		const showDeleteError = () => {
+			if (errorEl) { errorEl.textContent = '删除失败，请重试'; errorEl.classList.remove('hidden'); }
+			target.disabled = false;
+			delete target.dataset.deleting;
+		};
+
+		try {
+			const resp = await fetch(
+				`${supabaseUrl}/rest/v1/messages?id=eq.${encodeURIComponent(msgId)}&fingerprint=eq.${encodeURIComponent(fingerprint)}`,
+				{ method: 'DELETE', headers: { 'apikey': supabaseKey, 'Authorization': `Bearer ${supabaseKey}` }, signal: controller.signal }
+			);
+			if (resp.ok) {
+				const msgEl = target.closest('[data-msg-id]') as HTMLElement;
+				if (msgEl) {
+					msgEl.style.transition = 'opacity 0.3s ease, max-height 0.3s ease, margin 0.3s ease, padding 0.3s ease';
+					msgEl.style.opacity = '0';
+					msgEl.style.maxHeight = msgEl.scrollHeight + 'px';
+					requestAnimationFrame(() => {
+						msgEl.style.maxHeight = '0';
+						msgEl.style.overflow = 'hidden';
+						msgEl.style.marginTop = '0';
+						msgEl.style.marginBottom = '0';
+						msgEl.style.paddingTop = '0';
+						msgEl.style.paddingBottom = '0';
+					});
+					setTimeout(() => {
+						msgEl.remove();
+						// 更新计数
+						const countEl = document.getElementById('board-count');
+						if (countEl) {
+							const current = parseInt(countEl.textContent?.replace(/\D/g, '') || '0');
+							if (current > 0) countEl.textContent = `共 ${current - 1} 条`;
+						}
+					}, 300);
+				}
+			} else {
+				showDeleteError();
+			}
+		} catch (e) {
+			if ((e as Error).name === 'AbortError') return;
+			showDeleteError();
+		}
+	});
+}
+
+// ========== 友链延迟检测（客户端测量） ==========
+// 2026-11-06 曾短暂改为 CF 边缘统一探测，按拍板撤回：客户端直连才是访客真实体感。
+// 超时 6s→10s：国内直连 CF 托管友链站首字节常达 2-8s+，6s 会把可达但慢的站
+// 误判成 dead（指示灯整排灰黑）；10s 后这类站落入 poor 档如实显示。
+const LATENCY_TIMEOUT = 10000;
+const LATENCY_GOOD = 300;
+const LATENCY_MEDIUM = 800;
+
+function initFriendLinkLatency() {
+	const cards = document.querySelectorAll<HTMLElement>(".friend-link-card");
+	cards.forEach((card) => {
+		if (card.getAttribute("data-latency-checked") === "true") return;
+		card.setAttribute("data-latency-checked", "true");
+		const target = card.getAttribute("data-latency-url");
+		const indicator = card.querySelector(
+			".friend-latency-indicator",
+		) as HTMLElement | null;
+		if (!target || !indicator) return;
+		measureLinkLatency(indicator, target);
+	});
+}
+
+async function measureLinkLatency(indicator: HTMLElement, target: string) {
+	indicator.setAttribute("data-state", "pending");
+	indicator.title = "检测中";
+	// 失败后重试一次，仍失败则三档全灰视为不可达
+	for (let attempt = 0; attempt < 2; attempt++) {
+		const ms = await pingLink(target);
+		if (ms !== null) {
+			const state = ms <= LATENCY_GOOD ? "good" : ms <= LATENCY_MEDIUM ? "medium" : "poor";
+			indicator.setAttribute("data-state", state);
+			indicator.title = `延迟 ${Math.round(ms)}ms`;
+			return;
+		}
+	}
+	indicator.setAttribute("data-state", "dead");
+	indicator.title = "不可达";
+}
+
+async function pingLink(target: string): Promise<number | null> {
+	const controller = new AbortController();
+	const timer = setTimeout(() => controller.abort(), LATENCY_TIMEOUT);
+	const start = performance.now();
+	try {
+		await fetch(target, {
+			mode: "no-cors",
+			cache: "no-store",
+			redirect: "follow",
+			signal: controller.signal,
+		});
+		return performance.now() - start;
+	} catch {
+		return null;
+	} finally {
+		clearTimeout(timer);
+	}
+}
+
+// GitHub 活跃度图（关于页正文）：先占位，再用多线路竞速取胜出地址后设 src；全失败保持占位不塌。
+const GH_CHART_MEMORY_KEY = 'qj-route:chart';
+function initGithubCharts() {
+	const imgs = document.querySelectorAll<HTMLImageElement>('img[data-gh-chart]');
+	imgs.forEach((img) => {
+		if (img.getAttribute('data-gh-chart-state')) return;
+		const user = (img.getAttribute('data-gh-chart') || '').trim();
+		if (!user) return;
+		// 全失败：保留占位尺寸不塌，但收起灰底与曲线加载动画，恢复成安静的空占位
+		const settleFailed = () => {
+			const host = img.parentElement;
+			if (!host || !host.classList.contains('curve-loader-host')) return;
+			host.classList.add('is-loaded', 'qj-gh-chart-failed');
+			const loader = host.querySelector<HTMLElement>(':scope > .curve-loader');
+			if (!loader) return;
+			try {
+				(window as any).CurveLoader?.unmount?.(loader);
+			} catch {}
+		};
+		const markFailed = () => {
+			img.setAttribute('data-gh-chart-state', 'failed');
+			settleFailed();
+			// 曲线占位可能稍后才包裹/挂载，再收尾一次，避免失败后又被挂上加载动画
+			window.setTimeout(settleFailed, 120);
+		};
+		img.setAttribute('data-gh-chart-state', 'loading');
+		let cssWidth = 663;
+		try {
+			const rect = img.getBoundingClientRect();
+			if (rect.width > 0) cssWidth = rect.width;
+		} catch {}
+		// 高分屏按设备像素比放大请求宽度（最多 2 倍），免得 PNG 发虚；直连 SVG 不受影响
+		const rawDpr = Number(window.devicePixelRatio);
+		const dpr = Number.isFinite(rawDpr) && rawDpr > 0 ? Math.min(rawDpr, 2) : 1;
+		const routes = githubChartRoutes(user, Math.round(cssWidth * dpr));
+		if (!routes.length) {
+			markFailed();
+			return;
+		}
+		raceImage(routes, { memoryKey: GH_CHART_MEMORY_KEY })
+			.then((result) => {
+				if (!result || !result.value) {
+					markFailed();
+					return;
+				}
+				if (!img.isConnected) return;
+				img.setAttribute('src', result.value);
+				img.setAttribute('data-gh-chart-state', 'ready');
+			})
+			.catch(() => {
+				markFailed();
+			});
+	});
+}
+
+function init() {
+	// disableAnimation()()		// TODO
+	installGithubImageRescue();
+	loadTheme();
+	loadHue();
+	// 延迟初始化 Twikoo，等待脚本加载完成
+	setTimeout(() => {
+		initTwikoo()
+	}, 100)
+	initReactions()
+	initBoardMessages()
+	initFriendLinkLatency()
+	initGithubCharts()
+	installGithubCards()
+}
+
+/* Load settings when entering the site */
+init();
+
+// Prevent duplicate hook registration across Swup navigations
+if (!window.__swupHooksRegistered) {
+window.__swupHooksRegistered = true;
+
+const setup = () => {
+	// 慢网络等待反馈：点击链接后若新页面未及时取回，轻微调暗旧内容，避免"点了没反应"
+	const clearSwupWaiting = () => {
+		clearTimeout(window.__swupWaitTimer)
+		document.documentElement.classList.remove('swup-waiting')
+	}
+	window.swup.hooks.on('animation:out:start', clearSwupWaiting)
+	window.swup.hooks.on('visit:abort', clearSwupWaiting)
+	// 切页时断开评论「查看更多」的观察器与 keydown 监听
+	window.swup.hooks.on('content:replace', () => {
+		stopTwikooExpand?.()
+		stopAvatarOverride()
+	}, { before: true })
+
+	// 页内 / 跨页锚点落点：scroll-margin-top + 入场动画的 translateY（统一 32px）
+	const scrollPlugin = (window.swup as any)?.findPlugin?.("SwupScrollPlugin")
+	if (scrollPlugin) {
+		scrollPlugin.options.offset = (el: Element | null) => {
+			let offset = el ? parseFloat(getComputedStyle(el).scrollMarginTop) || 0 : 0
+			for (let n = el; n && n !== document.body; n = n.parentElement) {
+				const transform = getComputedStyle(n).transform
+				if (transform !== "none") try { offset += new DOMMatrixReadOnly(transform).m42 } catch {}
+			}
+			return offset
+		}
+	}
+	// 跨页 # 与历史访问：等新页样式表与字体就绪，避免锚点量错 / 恢复后被布局位移带偏
+	window.swup.hooks.before("content:scroll", async (visit: any) => {
+		if (!visit.history.popstate && (!visit.to.hash || visit.scroll.target === false)) return
+		// 先切到目标页版式，否则量锚点时正文还是旧宽度，标题折行差一行
+		document.body.dataset.view = visit.to.url.startsWith("/posts/") ? "post" : "page"
+		const timeout = new Promise((resolve) => setTimeout(resolve, 1000))
+		const links = Array.from(document.querySelectorAll('link[rel="stylesheet"]')).filter((l: any) => !l.sheet)
+		const loaded = Promise.all(links.map((l: any) => new Promise((resolve) => {
+			l.addEventListener("load", resolve, { once: true })
+			l.addEventListener("error", resolve, { once: true })
+		})))
+		await Promise.race([loaded, timeout])
+		void document.body.offsetWidth
+		await Promise.race([document.fonts?.ready, timeout])
+	})
+
+	// 「回到文字」返回时要恢复的滚动位置（跨 hook 传递，仅存在于本次换页）
+	let pendingScrollY: number | null = null
+
+	// 取消 Swup 正在进行的平滑滚动：进入文章时的「滚到顶部」还没结束就点返回时，
+	// scrl 的 rAF 会在 page:view 恢复位置之后继续把页面拉回 0。
+	// SwupScrollPlugin 的 scrl 只提供「滚轮打断」这一条取消路径，发合成 mousewheel 让它停掉 rAF。
+	const cancelSmoothScroll = () => {
+		const plugin = (window.swup as any)?.findPlugin?.("SwupScrollPlugin")
+		if (!plugin?.scrl) return
+		window.dispatchEvent(new Event("mousewheel"))
+	}
+
+	type BackRecord = { slug?: string; url?: string; y?: number }
+	const readBackRecord = (): BackRecord | null => {
+		try {
+			return JSON.parse(sessionStorage["qijv-back"] || "null")
+		} catch {
+			return null
+		}
+	}
+	// TODO: temp solution to change the height of the banner
+/*
+	window.swup.hooks.on('animation:out:start', () => {
+		const path = window.location.pathname
+		const body = document.querySelector('body')
+		if (path[path.length - 1] === '/' && !body.classList.contains('is-home')) {
+			body.classList.add('is-home')
+		} else if (path[path.length - 1] !== '/' && body.classList.contains('is-home')) {
+			body.classList.remove('is-home')
+		}
+	})
+*/
+	window.swup.hooks.on('link:click', () => {
+		// Remove the delay for the first time page load
+		document.documentElement.style.setProperty('--content-delay', '0ms')
+	})
+	// 历史访问：关掉浏览器原生恢复（带 # 时会跳回锚点），由下面的缓存位置接管
+	window.swup.hooks.before('history:popstate', () => {
+		history.scrollRestoration = 'manual'
+		document.documentElement.style.overflowAnchor = 'none'
+		document.body.style.overflowAnchor = 'none'
+	})
+	// 离开文档前还原：F5 刷新与从外站返回由浏览器原生恢复滚动位置
+	window.addEventListener("pagehide", () => { history.scrollRestoration = "auto" })
+	window.swup.hooks.on('visit:start', (visit: {to: {url: string}, animation: {wait: boolean}, history: {popstate: boolean}, trigger: { el?: Element }, scroll: { reset: boolean }}) => {
+		// 等新页面内容取回后再播退场动画：期间旧内容保持可见，消灭 swup 导航的整块空白
+		// （fetch 在点击瞬间就已并行发出，这里只是把淡出推迟到数据就绪；缓存命中时零等待）
+		if (!visit.history.popstate) {
+			document.documentElement.style.overflowAnchor = ''
+			document.body.style.overflowAnchor = ''
+			visit.animation.wait = true
+			clearSwupWaiting()
+			window.__swupWaitTimer = setTimeout(() => {
+				document.documentElement.classList.add('swup-waiting')
+			}, 500)
+		}
+
+		// 「回到文字」：从非文章页进入文章时，记住来处与滚动位置
+		if (!location.pathname.startsWith("/posts/") && visit.to.url.startsWith("/posts/")) {
+			try {
+				sessionStorage["qijv-back"] = JSON.stringify({
+					slug: visit.to.url,
+					url: location.pathname + location.search,
+					y: window.scrollY,
+				})
+			} catch {}
+		}
+
+		// increase the page height during page transition to prevent the scrolling animation from jumping
+		const heightExtend = document.getElementById('page-height-extend')
+		if (heightExtend) {
+			heightExtend.classList.remove('hidden')
+		}
+
+		// 浏览器返回 / 前进：用 SwupScrollPlugin 缓存的离开位置，在 page:view 直接恢复
+		if (visit.history.popstate) {
+			const plugin = (window.swup as any)?.findPlugin?.("SwupScrollPlugin")
+			pendingScrollY = plugin?.getCachedScrollPositions?.(visit.to.url)?.window?.top ?? 0
+		}
+
+		// 「回到文字」：点的是返回链接时，跳过 Swup 的滚动复位，由 page:view 恢复位置
+		if (visit.trigger?.el?.closest?.("[data-back]")) {
+			const record = readBackRecord()
+			if (record && record.url === visit.to.url) {
+				pendingScrollY = record.y ?? null
+				visit.scroll.reset = false
+				cancelSmoothScroll()
+			}
+		}
+	});
+	window.swup.hooks.on('page:view', () => {
+		// hide the temp high element when the transition is done
+		const heightExtend = document.getElementById('page-height-extend')
+		if (heightExtend) {
+			heightExtend.classList.remove('hidden')
+		}
+		document.body.dataset.view = location.pathname.startsWith("/posts/") ? "post" : "page"
+
+		// 文章页：让「回到文字」链接指向来处
+		const backRecord = readBackRecord()
+		if (location.pathname.startsWith("/posts/") && backRecord && backRecord.slug === location.pathname && backRecord.url) {
+			document.querySelectorAll("a[data-back]").forEach((a) => {
+				a.setAttribute("href", backRecord.url!)
+			})
+		}
+		// 从「回到文字」返回：恢复来处的滚动位置
+		if (pendingScrollY !== null) {
+			const targetY = pendingScrollY
+			pendingScrollY = null
+			const restore = () => {
+				cancelSmoothScroll()
+				window.scrollTo({ top: targetY, left: 0, behavior: "instant" as ScrollBehavior })
+			}
+			restore()
+			// 进入文章时排队的滚动 rAF 可能晚于 page:view 才执行：下一帧再收一次尾
+			requestAnimationFrame(() => {
+				restore()
+				requestAnimationFrame(() => {
+					restore()
+					history.scrollRestoration = "auto"
+					document.documentElement.style.overflowAnchor = ""
+					document.body.style.overflowAnchor = ""
+				})
+			})
+		}
+
+		// 初始化自定义滚动条
+		initCustomScrollbar()
+		// 初始化数学图形 (Swup 驱动)
+		initMathGraphs()
+		// 延迟初始化 Twikoo 评论，确保 DOM 完全准备好
+		setTimeout(() => {
+			initTwikoo()
+		}, 100)
+		initReactions()
+		initBoardMessages()
+		initFriendLinkLatency()
+		initGithubCharts()
+		installGithubCards()
+	});
+	window.swup.hooks.on('visit:end', (_visit: {to: {url: string}}) => {
+		clearSwupWaiting()
+		setTimeout(() => {
+			const heightExtend = document.getElementById('page-height-extend')
+			if (heightExtend) {
+				heightExtend.classList.add('hidden')
+			}
+		}, 200)
+	});
+}
+if (window?.swup?.hooks) {
+	setup()
+} else {
+	document.addEventListener('swup:enable', setup)
+}
+
+// 标记 Swup 已就绪，防止第一次点击时全量刷新
+window.__swupReady = false;
+const markSwupReady = () => {
+	if (window.__swupReady) return;
+	window.__swupReady = true;
+	document.body.classList.add('swup-ready');
+};
+
+// 立即检查 Swup 是否已经就绪
+if (window?.swup?.hooks) {
+	markSwupReady();
+} else {
+	// Swup 可能已经在初始化中，轮询检查
+	const checkSwupReady = setInterval(() => {
+		if (window?.swup?.hooks) {
+			markSwupReady();
+			clearInterval(checkSwupReady);
+		}
+	}, 50);
+	// 也监听事件作为备用
+	document.addEventListener('swup:enable', markSwupReady);
+}
+}
+
+// ========== 数学图形初始化 (Swup 驱动，jsxgraph 按需加载) ==========
+
+// 动态注入 jsxgraph CSS + 脚本（仅当页面存在数学图容器时才调用）
+let jsxgraphLoading: Promise<void> | null = null;
+function loadJSXGraph(): Promise<void> {
+	if (jsxgraphLoading) return jsxgraphLoading;
+	jsxgraphLoading = new Promise((resolve, reject) => {
+		// 样式
+		const link = document.createElement("link");
+		link.rel = "stylesheet";
+		link.href = "/jsxgraph/jsxgraph.css";
+		document.head.appendChild(link);
+		// 脚本
+		const script = document.createElement("script");
+		script.src = "/jsxgraph/jsxgraphcore.js";
+		script.onload = () => resolve();
+		script.onerror = () => {
+			jsxgraphLoading = null; // 允许重试
+			reject(new Error("JSXGraph loading failed"));
+		};
+		document.head.appendChild(script);
+	});
+	return jsxgraphLoading;
+}
+
+function initMathGraphs() {
+	const containers = document.querySelectorAll(".math-graph-canvas[data-config]:not([data-initialized])");
+
+	if (containers.length === 0) {
+		return;
+	}
+
+	if (!(window as any).JXG) {
+		loadJSXGraph()
+			.then(initMathGraphs)
+			.catch((e) => console.error(e));
+		return;
+	}
+
+	containers.forEach((container: Element) => {
+		const configStr = container.getAttribute("data-config");
+		if (!configStr) return;
+
+		try {
+			const config = JSON.parse(configStr);
+			createMathGraph(container as HTMLElement, config);
+			container.setAttribute("data-initialized", "true");
+		} catch (e) {
+			console.error("MathGraph config parse error:", e);
+		}
+	});
+}
+function waitForJSXGraph(): Promise<void> {
+	return new Promise((resolve) => {
+		if ((window as any).JXG) {
+			resolve();
+		} else {
+			const checkInterval = setInterval(() => {
+				if ((window as any).JXG) {
+					clearInterval(checkInterval);
+					resolve();
+				}
+			}, 100);
+
+			// 5秒超时
+			setTimeout(() => {
+				clearInterval(checkInterval);
+				console.error('JSXGraph loading timeout');
+			}, 5000);
+		}
+	});
+}
+
+async function createMathGraph(container: HTMLElement, config: any) {
+	const boardId = container.id;
+	const JXG = (window as any).JXG;
+	
+	// 获取父容器
+	const wrapper = container.parentElement;
+	if (!wrapper) return;
+	
+	// 创建新的布局容器（左图右参数）
+	const layoutContainer = document.createElement('div');
+	layoutContainer.className = 'math-graph-layout';
+	
+	// 创建图形容器
+	const graphContainer = document.createElement('div');
+	graphContainer.className = 'math-graph-canvas-wrapper';
+	
+	// 创建参数控制容器
+	const controlsContainer = document.createElement('div');
+	controlsContainer.className = 'math-graph-controls';
+	
+	// 添加标题
+	const controlsTitle = document.createElement('div');
+	controlsTitle.className = 'math-graph-controls-title';
+	controlsTitle.textContent = '参数调整';
+	controlsContainer.appendChild(controlsTitle);
+	
+	// 创建滑动条容器
+	const slidersContainer = document.createElement('div');
+	slidersContainer.className = 'math-graph-sliders-vertical';
+	controlsContainer.appendChild(slidersContainer);
+	
+	// 移动原始容器到新布局
+	wrapper.removeChild(container);
+	graphContainer.appendChild(container);
+	layoutContainer.appendChild(graphContainer);
+	layoutContainer.appendChild(controlsContainer);
+	wrapper.appendChild(layoutContainer);
+	
+	// 创建 JSXGraph 画板
+	const board = JXG.JSXGraph.initBoard(boardId, {
+		boundingbox: [-10, 10, 10, -10],
+		axis: config.axis !== false,
+		grid: config.grid !== false,
+		showCopyright: false,
+		showNavigation: false,
+		keepAspectRatio: false,
+	});
+	
+	// 存储滑动条引用
+	const sliders: Record<string, any> = {};
+	
+	// 创建滑动条
+	config.sliders.forEach((sliderConfig: any, index: number) => {
+		const sliderWrapper = document.createElement('div');
+		sliderWrapper.className = 'math-slider-wrapper';
+		
+		const labelRow = document.createElement('div');
+		labelRow.className = 'math-slider-label';
+		
+		const labelText = document.createElement('span');
+		labelText.textContent = sliderConfig.name;
+		
+		const valueDisplay = document.createElement('span');
+		valueDisplay.className = 'math-slider-value';
+		valueDisplay.textContent = sliderConfig.value.toFixed(2);
+		
+		labelRow.appendChild(labelText);
+		labelRow.appendChild(valueDisplay);
+		
+		const slider = document.createElement('input');
+		slider.type = 'range';
+		slider.min = String(sliderConfig.min);
+		slider.max = String(sliderConfig.max);
+		slider.step = String(sliderConfig.step);
+		slider.value = String(sliderConfig.value);
+		slider.className = 'math-slider-input';
+		
+		slider.addEventListener('input', () => {
+			const val = parseFloat(slider.value);
+			valueDisplay.textContent = val.toFixed(2);
+			sliders[sliderConfig.name].setValue(val);
+			board.update();
+		});
+		
+		sliderWrapper.appendChild(labelRow);
+		sliderWrapper.appendChild(slider);
+		slidersContainer.appendChild(sliderWrapper);
+		
+		// 创建 JSXGraph 滑动条（内部使用）
+		sliders[sliderConfig.name] = board.create('slider', [
+			[-8, -8 + index * 1.5],
+			[-3, -8 + index * 1.5],
+			[sliderConfig.min, sliderConfig.value, sliderConfig.max]
+		], {
+			name: sliderConfig.name,
+			visible: false,
+		});
+	});
+	
+	// 创建函数曲线
+	config.expressions.forEach((expr: string, index: number) => {
+		try {
+			// 解析表达式，替换参数为滑动条值
+			const func = new Function(
+				'x', 
+				...Object.keys(sliders),
+				`with(Math) { return ${expr}; }`
+			);
+			
+			board.create('functiongraph', [
+				(x: number) => {
+					const sliderValues = Object.keys(sliders).map(key => sliders[key].Value());
+					return func(x, ...sliderValues);
+				}
+			], {
+				strokeColor: getGraphColor(index),
+				strokeWidth: 2,
+			});
+		} catch (e) {
+			console.error('Expression parse error:', expr, e);
+		}
+	});
+}
+
+function getGraphColor(index: number): string {
+	const colors = [
+		'#3b82f6',
+		'#e74c3c',
+		'#27ae60',
+		'#f39c12',
+		'#9b59b6',
+		'#1abc9c',
+	];
+	return colors[index % colors.length];
+}
+// 页面加载时初始化 - Swup 驱动（jsxgraph 按需加载：无数学图容器时不注入任何资源）
+initMathGraphs();
+
+</script>
+
+<script>
+// PhotoSwipe 灯箱按需加载：仅当当前页真的存在可灯箱化的图片时才拉取
+// （Lightbox 5.2KB gz + 核心 16.8KB gz + CSS；首页/归档/项目/留言板等无图页零开销）。
+// swup 切页后由 page:view 复查补载；content:replace 前销毁旧实例，重建语义与原实现一致。
+// CSS 用 ?url 引用 + 运行时注入：普通的 import "photoswipe/style.css" 会被 Astro
+// 静态提升成每页 <link>，失去按需意义。
+import pswpCssUrl from "photoswipe/style.css?url"
+
+let lightbox: any = null
+let pswpLibs: Promise<any> | null = null
+
+async function ensureLightbox() {
+	if (!document.querySelector(".custom-md img, #post-cover img")) return
+	if (!pswpLibs) {
+		const css = document.createElement("link")
+		css.rel = "stylesheet"
+		css.setAttribute("href", pswpCssUrl)
+		document.head.appendChild(css)
+		pswpLibs = Promise.all([
+			import("photoswipe/lightbox"),
+			import("photoswipe"),
+		])
+	}
+	const [lbMod, pswp] = await pswpLibs
+	// single-flight：await 期间可能已有并发调用（如 libs 下载窗口内 swup 切页触发补载），
+	// 先到的续延会创建实例，后到的直接复用，避免双实例重复委托点击
+	if (lightbox) return
+	const PhotoSwipeLightbox = lbMod.default
+
+	lightbox = new PhotoSwipeLightbox({
+		gallery: ".custom-md img, #post-cover img",
+		pswpModule: () => pswp,
+		closeSVG: '<svg xmlns="http://www.w3.org/2000/svg" height="24px" viewBox="0 -960 960 960" width="24px" fill="#ffffff"><path d="M480-424 284-228q-11 11-28 11t-28-11q-11-11-11-28t11-28l196-196-196-196q-11-11-11-28t11-28q11-11 28-11t28 11l196 196 196-196q11-11 28-11t28 11q11 11 11 28t-11 28L536-480l196 196q11 11 11 28t-11 28q-11 11-28 11t-28-11L480-424Z"/></svg>',
+		zoomSVG: '<svg xmlns="http://www.w3.org/2000/svg" height="24px" viewBox="0 -960 960 960" width="24px" fill="#ffffff"><path d="M340-540h-40q-17 0-28.5-11.5T260-580q0-17 11.5-28.5T300-620h40v-40q0-17 11.5-28.5T380-700q17 0 28.5 11.5T420-660v40h40q17 0 28.5 11.5T500-580q0 17-11.5 28.5T460-540h-40v40q0 17-11.5 28.5T380-460q-17 0-28.5-11.5T340-500v-40Zm40 220q-109 0-184.5-75.5T120-580q0-109 75.5-184.5T380-840q109 0 184.5 75.5T640-580q0 44-14 83t-38 69l224 224q11 11 11 28t-11 28q-11 11-28 11t-28-11L532-372q-30 24-69 38t-83 14Zm0-80q75 0 127.5-52.5T560-580q0-75-52.5-127.5T380-760q-75 0-127.5 52.5T200-580q0 75 52.5 127.5T380-400Z"/></svg>',
+		padding: { top: 20, bottom: 20, left: 20, right: 20 },
+		wheelToZoom: true,
+		arrowPrev: false,
+		arrowNext: false,
+		imageClickAction: 'close',
+		tapAction: 'close',
+		doubleTapAction: 'zoom',
+	})
+
+	lightbox.addFilter("domItemData", (itemData, element) => {
+		if (element instanceof HTMLImageElement) {
+			itemData.src = element.src
+
+			itemData.w = Number(element.naturalWidth || window.innerWidth)
+			itemData.h = Number(element.naturalHeight || window.innerHeight)
+
+			itemData.msrc = element.src
+		}
+
+		return itemData
+	})
+
+	lightbox.init()
+}
+
+// 受限正文（access / password）是解密后用 innerHTML 注入的，注入时机晚于 page:view。
+// PhotoSwipe Lightbox 的 init() 是把 click 监听逐个绑到「当时匹配到的图片元素」上，
+// 不是事件委托 —— 后注入的图片收不到点击；无封面文章更是在 page:view 时一张图都没有，
+// ensureLightbox() 直接 early-return，实例根本不存在。两个原因叠加，解密后的正文图
+// 必然点不开。揭示方（AccessGate / PasswordProtect）在注入完成后调用这里重建实例。
+function refreshLightbox() {
+	lightbox?.destroy?.()
+	lightbox = null
+	void ensureLightbox()
+}
+
+// Prevent PhotoSwipe hook duplicate registration
+if (!window.__photoSwipeSetupDone) {
+	window.__photoSwipeSetupDone = true;
+
+	// 暴露给受限正文的揭示脚本。放在守卫内：本模块若被 Swup 重复执行，
+	// 不能覆盖第一次执行的闭包状态，否则会拿到另一个 lightbox 引用并建出双实例。
+	;(window as any).__refreshPostLightbox = refreshLightbox
+	// 极端时序兜底：密码文章从 localStorage 自动解锁可能早于本模块执行，
+	// 那时揭示脚本只能置 pending 标记，这里补建一次。
+	if ((window as any).__postLightboxRefreshPending) {
+		;(window as any).__postLightboxRefreshPending = false
+		refreshLightbox()
+	}
+
+const setup = () => {
+	ensureLightbox()
+	window.swup.hooks.on("page:view", () => {
+		ensureLightbox()
+	})
+
+	window.swup.hooks.on(
+		"content:replace",
+		() => {
+			lightbox?.destroy?.()
+			lightbox = null
+		},
+		{ before: true },
+	)
+}
+
+if (window.swup) {
+	setup()
+} else {
+	document.addEventListener("swup:enable", setup)
+}
+}
+</script>
+
+<script>
+	// 受保护文章（password / access）的首页封面门禁：
+	// 卡片构建期已按「无封面」排版并把封面藏起来，这里判断访客是否满足阅读条件，
+	// 通过才给卡片加 .card--unlocked，封面与带封面布局随之出现。
+	const PASSWORD_STORAGE_PREFIX = "fuwari-article-password:";
+
+	/** 密码文章：只有解密成功才会写入 localStorage，有记录即视为已解锁 */
+	function hasCachedPassword(url: string): boolean {
+		const noTrailingSlash = url.replace(/\/+$/, "");
+		const candidates = [url, noTrailingSlash, `${noTrailingSlash}/`];
+		for (const candidate of candidates) {
+			try {
+				if (localStorage.getItem(PASSWORD_STORAGE_PREFIX + candidate)) {
+					return true;
+				}
+			} catch {
+				// 隐私模式下 localStorage 不可用，按未解锁处理
+				return false;
+			}
+		}
+		return false;
+	}
+
+	/** 登录/名单文章：向正文门禁同一个端点验权，200 即表示有权阅读 */
+	async function hasAccess(slug: string): Promise<boolean> {
+		// 本地 astro dev 不跑 Pages Functions，直接放行，免得开发时封面全被藏掉
+		if (import.meta.env.DEV) return true;
+		try {
+			const res = await fetch(
+				`/api/post-access?slug=${encodeURIComponent(slug)}`,
+				{
+					cache: "no-store",
+					credentials: "same-origin",
+					headers: { "cache-control": "no-cache" },
+				},
+			);
+			return res.ok;
+		} catch {
+			// 网络或函数异常时保守隐藏，与正文门禁的失败表现一致
+			return false;
+		}
+	}
+
+	function unlockCard(card: HTMLElement) {
+		card.classList.add("card--unlocked");
+	}
+
+	function initCoverGates() {
+		for (const card of document.querySelectorAll<HTMLElement>(
+			"[data-cover-gated]",
+		)) {
+			// 同一张卡片只判定一次（swup 的 page:view 首次也会触发）
+			if (card.dataset.coverChecked === "1") continue;
+			card.dataset.coverChecked = "1";
+
+			const kind = card.dataset.coverGated;
+			if (kind === "password") {
+				if (hasCachedPassword(card.dataset.coverUrl ?? "")) {
+					unlockCard(card);
+				}
+				continue;
+			}
+			if (kind !== "access") continue;
+
+			const slug = card.dataset.coverSlug;
+			if (!slug) continue;
+			void hasAccess(slug).then((ok) => {
+				if (ok) unlockCard(card);
+			});
+		}
+	}
+
+	initCoverGates();
+
+	// ===== 文章页封面门禁（保留为无操作） =====
+	// 受限文章现在不再输出封面，页面上没有可解锁的封面。
+	// AccessGate / PasswordProtect 解密后仍会调用 __unlockPostCover；
+	// 这里保留 refreshPostCover 以兼容旧调用，找不到 [data-post-cover-guard] 时直接返回。
+	function refreshPostCover() {
+		const guard = document.querySelector<HTMLElement>(
+			"[data-post-cover-guard]",
+		);
+		if (!guard) return;
+		const okAccess =
+			guard.dataset.needAccess !== "1" || guard.dataset.accessOk === "1";
+		const okPassword =
+			guard.dataset.needPassword !== "1" || guard.dataset.passwordOk === "1";
+		guard.classList.toggle("post-cover--unlocked", okAccess && okPassword);
+	}
+
+	(window as any).__unlockPostCover = (kind: "access" | "password") => {
+		const guard = document.querySelector<HTMLElement>(
+			"[data-post-cover-guard]",
+		);
+		if (!guard) return;
+		if (kind === "access") guard.dataset.accessOk = "1";
+		else guard.dataset.passwordOk = "1";
+		refreshPostCover();
+	};
+
+	// 本站 swup 是 updateHead:false，切页不会加载新页面的 head 脚本，
+	// 从文章页返回首页时本脚本不会重跑 —— 必须挂 page:view 重新扫描。
+	const setupSwup = () => {
+		// biome-ignore lint/suspicious/noExplicitAny: swup 由 @swup/astro 注入全局实例
+		const swup = (window as any).swup;
+		swup?.hooks?.on("page:view", initCoverGates);
+	};
+	// window 级守卫：内联 module 随切页重执行，否则 page:view 钩子与 swup:enable
+	// 监听随切页累积（initCoverGates 本身幂等，仅冗余，2026-11 审查 R3-A NOTE）
+	if (!(window as any).__coverGatesSwupBound) {
+		(window as any).__coverGatesSwupBound = true;
+		// biome-ignore lint/suspicious/noExplicitAny: 同上
+		if ((window as any).swup?.hooks) {
+			setupSwup();
+		} else {
+			document.addEventListener("swup:enable", setupSwup);
+		}
+	}
+</script>

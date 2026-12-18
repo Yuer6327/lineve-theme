@@ -1,0 +1,34 @@
+---
+import ImageWrapper from "../misc/ImageWrapper.astro";
+
+interface Props {
+	href: string;
+	title: string;
+	iso: string;
+	month: string;
+	restricted: boolean;
+	cover: string;
+	coverBasePath: string;
+}
+
+const { href, title, iso, month, restricted, cover, coverBasePath } = Astro.props;
+---
+
+<a class="row" href={href}>
+	<time datetime={iso}>{month}</time>
+	<span class="row-title">{title}{restricted && <small>受保护</small>}</span>
+	{cover ? (
+		<span class="row-thumb">
+			<ImageWrapper
+				src={cover}
+				basePath={coverBasePath}
+				alt=""
+				optimizeWidth={[132, 224, 264, 336]}
+				sizes="(max-width: 700px) 84px, (max-width: 1099px) 112px, 132px"
+			/>
+		</span>
+	) : (
+		<span class="row-thumb row-thumb--empty" aria-hidden="true"></span>
+	)}
+	<span class="row-arrow" aria-hidden="true">↗</span>
+</a>

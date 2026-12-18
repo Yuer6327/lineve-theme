@@ -1,0 +1,50 @@
+/* 旧组件的纸面化中性覆盖（WP0-A）。
+   只覆盖外观，不改结构；后续 WP 接管某个组件后，从本文件删掉对应段落（只删不改写）。 */
+
+/* main.css 的 .card-base / .float-panel / .btn-card 与 twikoo.css 共用这个变量。
+   其余 --tk-* 归 WP2（twikoo.css），本包不动 twikoo.css；legacy.css 在它之后加载。 */
+:root {
+	--tk-card-border: var(--line);
+}
+
+:root.dark {
+	--tk-card-border: var(--line);
+}
+
+/* 卡片、浮动面板、方形按钮：纸色、1px 线、直角、无阴影 */
+.card-base,
+.float-panel,
+.btn-card {
+	border-radius: 0;
+	border-color: var(--line);
+	background-color: var(--paper);
+	box-shadow: none;
+}
+
+/* 按钮内容回到墨色（主色只留给链接、悬停与焦点） */
+.btn-regular,
+.btn-plain,
+.btn-card {
+	color: var(--ink);
+}
+
+/* 侧栏区块分隔：1px 实线发丝线，替代 2px 虚线 */
+.sidebar-divider {
+	border-top: 1px solid var(--line);
+	margin: 0 1rem;
+}
+
+/* 懒加载图片的曲线占位：灰阶，不带主色 */
+.curve-loader {
+	color: var(--muted);
+}
+
+.curve-loader-host {
+	border-radius: 0;
+}
+
+/* Profile 名字下的主色渐变短线 → 一条灰线（禁紫色渐变） */
+#sidebar .bg-gradient-to-r {
+	background-image: none;
+	background-color: var(--line);
+}

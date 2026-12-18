@@ -1,0 +1,47 @@
+---
+/**
+ * MathGraph 组件 - 用于渲染交互式数学图形
+ * 支持 JSXGraph 库，可通过滑动条实时调整参数
+ */
+interface Props {
+  width?: string;
+  height?: string;
+  class?: string;
+}
+
+const { width = "100%", height = "400px", class: className = "" } = Astro.props;
+---
+
+<div class:list={["math-graph-container", className]}>
+  <div class="math-graph-wrapper" style={`width: ${width}; height: ${height};`}>
+    <div class="math-graph-canvas" id={`mathgraph-${Math.random().toString(36).substr(2, 9)}`}>
+      <slot />
+    </div>
+  </div>
+</div>
+
+<style>
+  /* 组件本体只在少数旧页面里使用；样式与 markdown.css 的 .custom-md 版本保持一致：
+     纸色底、1px 发丝线、0 圆角、无阴影。 */
+  .math-graph-container {
+    margin: 36px 0;
+    overflow: hidden;
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .math-graph-wrapper {
+    position: relative;
+    min-height: 300px;
+  }
+
+  .math-graph-canvas {
+    width: 100%;
+    height: 100%;
+    background: var(--paper);
+  }
+</style>
+
+<!-- Initialization handled by Layout.astro global script via Swup page:view hook -->

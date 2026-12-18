@@ -1,0 +1,81 @@
+---
+import fs from "node:fs";
+import path from "node:path";
+
+interface AssetItem {
+	fileName: string;
+	extension: string;
+	sizeDisplay: string;
+	url: string;
+}
+
+function formatFileSize(bytes: number): string {
+	if (bytes <= 0) return "0 B";
+	const units = ["B", "KB", "MB", "GB"];
+	const i = Math.min(
+		Math.floor(Math.log(bytes) / Math.log(1024)),
+		units.length - 1,
+	);
+	const value = bytes / Math.pow(1024, i);
+	return (i === 0 ? Math.round(value) : value.toFixed(1)) + " " + units[i];
+}
+
+function getExt(filename: string): string {
+	const i = filename.lastIndexOf(".");
+	return i > 0 ? filename.slice(i + 1).toLowerCase() : "";
+}
+
+interface Props {
+	assets: string[];
+}
+
+const { assets = [] } = Astro.props;
+
+const items: AssetItem[] = assets
+	.map((p: string) => {
+		// 去掉前导 "/"：path.resolve("public", "/assets/x") 会把 "/assets/x"
+		// 当盘符绝对路径解析成 "D:\assets\x"，导致文件误报不存在
+		const normalized = p.replace(/\\/g, "/").replace(/^\//, "");
+		const fullPath = path.resolve("public", normalized);
+		try {
+			const stat = fs.statSync(fullPath);
+			return {
+				fileName: path.basename(normalized),
+				extension: getExt(normalized),
+				sizeDisplay: formatFileSize(stat.size),
+				url: "/" + normalized,
+			};
+		} catch {
+			console.warn(
+				`\x1b[33m[PostAssets] 文件未找到，已跳过: ${fullPath}\x1b[0m`,
+			);
+			return null;
+		}
+	})
+	.filter((x): x is AssetItem => x !== null);
+---
+
+{items.length > 0 && (
+	<section class="post-assets" aria-label="附件">
+		<div class="post-assets-title">附件 <span>{items.length}</span></div>
+		<ul class="post-assets-list">
+			{items.map((item) => (
+				<li class="post-asset">
+					<a
+						href={item.url}
+						download={item.fileName}
+						class="post-asset-link"
+						title={`下载 ${item.fileName}`}
+						data-no-swup
+					>
+						<span class="post-asset-name">{item.fileName}</span>
+						<span class="post-asset-meta">
+							{item.extension.toUpperCase() || "?"} · {item.sizeDisplay}
+						</span>
+						<span class="post-asset-action">下载</span>
+					</a>
+				</li>
+			))}
+		</ul>
+	</section>
+)}

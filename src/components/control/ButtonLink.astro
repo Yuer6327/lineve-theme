@@ -1,0 +1,16 @@
+---
+interface Props {
+	badge?: string;
+	badgeClass?: string;
+	url?: string;
+	label?: string;
+}
+const { badge, url, label } = Astro.props;
+---
+<a href={url} aria-label={label} class="side-cat">
+    <span class="side-cat-name"><slot></slot></span>
+    <span class="side-cat-meta">
+        {badge !== undefined && badge !== "" && <b>{badge}</b>}
+        <slot name="after-badge" />
+    </span>
+</a>

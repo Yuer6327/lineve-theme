@@ -1,0 +1,633 @@
+/* 版心、侧栏、抽屉（WP0-B · B2）
+   数值来自 ui-reframe-demo/shell.css；demo 的 data-view="home" 在本站叫 "page"。
+   侧栏永不单独滚动：列表页放得下才吸顶，放不下随页面滚；文章页抽屉 overflow:hidden，
+   内容随页面滚动做 translateY（脚本 syncSideScroll）。 */
+
+.layout {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) var(--side-w);
+	column-gap: var(--col-gap);
+	align-items: start;
+}
+
+body[data-view="post"] .layout {
+	grid-template-columns: minmax(0, 1fr);
+}
+
+.main {
+	min-width: 0;
+	outline: none;
+}
+
+#content-wrapper {
+	min-width: 0;
+}
+
+/* ---------- 侧栏 ---------- */
+
+.side {
+	min-width: 0;
+	padding-top: 55px;
+	transition: transform 360ms cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+.side.is-short {
+	position: sticky;
+	top: 32px;
+}
+
+/* 离开列表页时先在原位滑出，再切成抽屉，避免位置跳变 */
+body[data-view="page"] .side.leaving {
+	transform: translateX(calc(100% + 2 * var(--pad) + var(--col-gap)));
+}
+
+.side-close {
+	display: none;
+}
+
+.side-inner {
+	min-width: 0;
+}
+
+widget-layout {
+	display: block;
+}
+
+.side-section {
+	padding: 22px 0 26px;
+	border-top: 1px solid var(--line);
+}
+
+.side-section:first-child {
+	padding-top: 0;
+	border-top: 0;
+}
+
+.side-label {
+	display: flex;
+	justify-content: space-between;
+	gap: 12px;
+	margin-bottom: 12px;
+	font-size: 10px;
+	letter-spacing: 0.14em;
+	color: var(--muted);
+}
+
+.side-avatar-link {
+	display: block;
+	width: 72px;
+	height: 72px;
+}
+
+.side-avatar {
+	width: 72px;
+	height: 72px;
+	border: 1px solid var(--line);
+}
+
+.side-name {
+	margin-top: 14px;
+	font: 400 20px/1.4 var(--font-read);
+}
+
+.side-bio {
+	margin-top: 6px;
+	font-size: 12px;
+	color: var(--muted);
+}
+
+.side-links {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px 14px;
+	margin-top: 12px;
+	font-size: 11px;
+}
+
+.side-links a,
+.side-text a,
+.side-tags a,
+.side-cats a {
+	color: var(--muted);
+}
+
+.side-links a:hover,
+.side-text a:hover,
+.side-tags a:hover,
+.side-cats a:hover {
+	color: var(--ink);
+}
+
+.side-text {
+	font-size: 13px;
+}
+
+.side-text a.side-link {
+	color: var(--accent);
+}
+
+.side-text a.side-link:hover {
+	color: var(--accent-hover);
+}
+
+.side-sub {
+	margin-top: 6px;
+	font-size: 11px;
+	color: var(--muted);
+}
+
+.side-tags {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px 16px;
+	font-size: 12px;
+}
+
+.side-tags a {
+	display: inline-flex;
+	align-items: baseline;
+}
+
+.side-tags b,
+.side-cats b {
+	margin-left: 6px;
+	font: 400 10px var(--font-read);
+	color: var(--muted);
+}
+
+.side-cats li {
+	display: block;
+}
+
+.side-cat {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	width: 100%;
+	padding: 6px 0;
+	font-size: 13px;
+}
+
+.side-cat-name {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.side-cat-meta {
+	display: flex;
+	align-items: center;
+	flex: none;
+}
+
+.side-cat-feed {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 24px;
+	height: 24px;
+	margin-left: 6px;
+	color: var(--faint);
+	cursor: pointer;
+}
+
+.side-cat-feed svg {
+	width: 11px;
+	height: 11px;
+}
+
+.side-cat-feed:hover {
+	color: var(--accent);
+}
+
+/* 稍后再读：ReadLaterButton.astro 与 public/js/readlater.js 输出同一组 qijv 类 */
+#read-later-list {
+	display: block;
+}
+
+.side-inner .read-later-item {
+	display: flex;
+	align-items: baseline;
+	gap: 10px;
+	width: 100%;
+	height: auto;
+	padding: 7px 0;
+	border-radius: 0;
+	background: none;
+	color: var(--ink);
+	font-size: 13px;
+	line-height: 1.7;
+}
+
+.side-inner .read-later-item:hover {
+	background: none;
+	color: var(--accent);
+}
+
+/* 标题单行省略；时间用 --muted（对纸底 ≥ 4.5:1） */
+.read-later-title {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.read-later-time {
+	flex: none;
+	font-size: 10px;
+	color: var(--muted);
+	white-space: nowrap;
+}
+
+/* 账户 */
+.side-account:not(.hidden) {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+}
+
+.side-account-avatar {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	flex: none;
+	width: 32px;
+	height: 32px;
+	overflow: hidden;
+	border: 1px solid var(--line);
+	border-radius: 0;
+	background: var(--paper-2);
+	color: var(--muted);
+	font-size: 12px;
+	font-weight: 700;
+}
+
+.side-account-avatar img {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+}
+
+/* 脚本生成的头像内部元素（qijv 类，替代旧 Tailwind 工具类） */
+.side-account-initial {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 100%;
+	height: 100%;
+	font-size: 0.875rem;
+	font-weight: 700;
+}
+
+.side-account-img {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+}
+
+.side-account-text {
+	min-width: 0;
+}
+
+.side-account-text > span:not(.hidden) {
+	display: block;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.side-account-name {
+	font-size: 13px;
+	color: var(--ink);
+}
+
+.side-account-email {
+	font-size: 10px;
+	color: var(--muted);
+}
+
+/* 天气 */
+.side-weather {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+}
+
+.side-weather-icon {
+	display: flex;
+	color: var(--muted);
+}
+
+.side-weather-icon svg {
+	width: 34px;
+	height: 34px;
+}
+
+.side-weather-temp {
+	font: 400 26px/1.2 var(--font-read);
+	letter-spacing: -0.01em;
+}
+
+.side-weather-facts {
+	margin-top: 10px;
+}
+
+.side-weather-foot {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	margin-top: 4px;
+}
+
+.side-weather-foot > .side-sub {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.side-weather-foot > .side-quiet-btn {
+	flex: none;
+	white-space: nowrap;
+}
+
+.weather-hint {
+	line-height: 1.5;
+}
+
+.side-quiet-btn {
+	min-height: 32px;
+	font-size: 11px;
+	color: var(--muted);
+}
+
+.side-quiet-btn:hover {
+	color: var(--ink);
+}
+
+/* 「精确定位」按 demo 的文字按钮语法（.btn-line）：只有底线，宽度随文字 */
+.side-btn {
+	display: inline-flex;
+	align-items: center;
+	width: auto;
+	min-height: 44px;
+	padding: 0 0 2px;
+	border: 0;
+	border-bottom: 1px solid var(--control-line);
+	border-radius: 0;
+	background: none;
+	font-size: 12px;
+	letter-spacing: 0.06em;
+	color: var(--ink);
+}
+
+.side-btn:hover,
+.side-btn:focus-visible {
+	color: var(--accent);
+	border-bottom-color: var(--accent);
+}
+
+.side-weather-search {
+	position: relative;
+	margin-top: 8px;
+}
+
+/* 「搜索城市」按 demo 的输入语法（.search input）：无方框，只有底线 */
+.side-weather-search input {
+	width: 100%;
+	min-height: 44px;
+	padding: 0;
+	border: 0;
+	border-bottom: 1px solid var(--control-line);
+	border-radius: 0;
+	background: none;
+	color: var(--ink);
+	font: 400 12px/1.7 var(--font-ui);
+	outline: none;
+}
+
+.side-weather-search input::placeholder {
+	color: var(--placeholder);
+	opacity: 1;
+}
+
+.side-weather-search input:focus-visible {
+	border-bottom-color: var(--accent);
+	outline: none;
+	box-shadow: 0 1px 0 var(--accent);
+}
+
+.side-suggestions {
+	position: absolute;
+	left: 0;
+	right: 0;
+	z-index: 50;
+	max-height: 220px;
+	margin-top: 4px;
+	overflow: auto;
+	border: 1px solid var(--line);
+	border-radius: 0;
+	background: var(--paper);
+	box-shadow: none;
+}
+
+.side-suggestions button {
+	display: block;
+	width: 100%;
+	padding: 8px 10px;
+	font-size: 12px;
+	color: var(--ink);
+	text-align: left;
+}
+
+.side-suggestions button:hover {
+	background: var(--paper-2);
+}
+
+.side-error {
+	margin-top: 8px;
+	font-size: 11px;
+	color: var(--danger);
+}
+
+/* ---------- 文章页：侧栏收成抽屉 ---------- */
+
+.side-tab {
+	position: fixed;
+	top: 50%;
+	right: 0;
+	z-index: 55;
+	display: none;
+	padding: 14px 9px 14px 13px;
+	font-size: 10px;
+	letter-spacing: 0.2em;
+	writing-mode: vertical-rl;
+	color: var(--muted);
+	background: var(--paper);
+	border-left: 1px solid var(--line);
+	transform: translateY(-50%);
+}
+
+.side-tab:hover {
+	color: var(--ink);
+}
+
+/* 窄屏：标签整个落在页面留白内，离内容至少 3px。
+   ≤700 留白 25px → 宽 21px；≤380 留白 20px → 宽 17px。
+   字号保持 10px；line-height 收到 1 以收窄竖排文字的行宽。 */
+@media (max-width: 700px) {
+	.side-tab {
+		padding: 14px 5px;
+		line-height: 1;
+		min-height: 44px;
+	}
+}
+
+@media (max-width: 380px) {
+	.side-tab {
+		padding: 14px 3px;
+	}
+}
+
+.scrim {
+	position: fixed;
+	inset: 0;
+	z-index: 50;
+	background: var(--scrim);
+	opacity: 0;
+	pointer-events: none;
+	transition: opacity 300ms;
+}
+
+body[data-view="post"] .side {
+	position: fixed;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	z-index: 60;
+	width: 328px;
+	padding: 0 28px 40px;
+	overflow: hidden;
+	background: var(--paper);
+	border-left: 1px solid var(--line);
+	transform: translateX(100%);
+}
+
+body[data-view="post"] .side-close {
+	position: sticky;
+	top: 0;
+	z-index: 1;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	height: 64px;
+	margin-bottom: 24px;
+	font-size: 11px;
+	color: var(--muted);
+	background: var(--paper);
+	border-bottom: 1px solid var(--line);
+}
+
+body[data-view="post"] .side-inner {
+	display: block;
+}
+
+body[data-view="post"] .side-tab {
+	display: block;
+}
+
+body.side-open .side {
+	transform: none;
+}
+
+body.side-open .side-tab {
+	opacity: 0;
+	pointer-events: none;
+}
+
+/* 鼠标滑入是「看一眼」：不加遮罩，页面仍可操作。
+   点击或键盘打开是明确的打开：加遮罩，点空白处关闭。 */
+body.side-open.by-click .scrim {
+	opacity: 1;
+	pointer-events: auto;
+}
+
+/* ---------- 窄屏 ---------- */
+
+@media (max-width: 1099px) {
+	.layout,
+	body[data-view="post"] .layout {
+		display: block;
+	}
+
+	.side,
+	.side.is-short {
+		position: static;
+		margin-top: 56px;
+		padding-top: 32px;
+		border-top: 1px solid var(--line);
+	}
+
+	.side.leaving,
+	body[data-view="page"] .side.leaving {
+		transform: none;
+	}
+
+	body[data-view="post"] .side {
+		margin-top: 0;
+		padding-top: 0;
+		border-top: 0;
+	}
+
+	body[data-view="page"] .side-inner {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 0 48px;
+	}
+
+	body[data-view="page"] .side-section:first-child,
+	body[data-view="page"] .side-section:nth-child(2) {
+		border-top: 0;
+		padding-top: 0;
+	}
+}
+
+@media (max-width: 700px) {
+	:root {
+		--pad: 25px;
+		--head-h: 88px;
+	}
+
+	body[data-view="page"] .side-inner {
+		display: block;
+	}
+
+	body[data-view="page"] .side-section:nth-child(2) {
+		border-top: 1px solid var(--line);
+		padding-top: 22px;
+	}
+}
+
+@media (max-width: 380px) {
+	:root {
+		--pad: 20px;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.side,
+	.side-inner {
+		transition: none;
+	}
+
+	.side.leaving,
+	body[data-view="page"] .side.leaving {
+		transform: none;
+	}
+}

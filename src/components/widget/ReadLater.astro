@@ -1,0 +1,25 @@
+---
+import I18nKey from "../../i18n/i18nKey";
+import { i18n } from "../../i18n/translation";
+import WidgetLayout from "./WidgetLayout.astro";
+---
+
+<WidgetLayout name={i18n(I18nKey.readLater)} id="read-later">
+    <div id="read-later-content">
+        <div id="read-later-empty" class="hidden side-sub">
+            {i18n(I18nKey.readLaterEmpty)}
+        </div>
+        <div id="read-later-list"></div>
+    </div>
+</WidgetLayout>
+
+<style is:inline>
+@keyframes readlater-pulse {
+    0%,
+    100% { background-color: transparent; }
+    40%   { background-color: var(--paper-2); }
+}
+.readlater-pulse { animation: readlater-pulse 0.8s cubic-bezier(0.16, 1, 0.3, 1); }
+</style>
+
+	<script is:inline src="/js/readlater.js" defer></script>

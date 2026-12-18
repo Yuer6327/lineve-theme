@@ -1,0 +1,31 @@
+---
+import ArchivePanel from "@components/ArchivePanel.svelte";
+import I18nKey from "@i18n/i18nKey";
+import { i18n } from "@i18n/translation";
+import MainGridLayout from "@layouts/MainGridLayout.astro";
+import { getSortedPostsList } from "../utils/content-utils";
+
+const sortedPostsList = await getSortedPostsList();
+
+// 只把岛实际用到的字段送进 props。此前把整份 data（description / image /
+// password 之外的全部 frontmatter）序列化进 HTML，受限文章的封面与说明会随
+// /archive/ 的产物一起泄漏。这里显式映射，受限文章同样只保留标题、标签、
+// 分类与日期——归档列表本来也只展示这些。
+const archivePosts = sortedPostsList.map((post) => ({
+  slug: post.slug,
+  title: post.data.title,
+  tags: post.data.tags,
+  category: post.data.category ?? undefined,
+  published: post.data.published,
+}));
+---
+
+<MainGridLayout title={i18n(I18nKey.archive)}>
+    <header class="page-head">
+        <h1>全部记录</h1>
+        <span class="page-meta">{sortedPostsList.length} 篇</span>
+    </header>
+    <div class="page-body">
+        <ArchivePanel sortedPosts={archivePosts} client:only="svelte"></ArchivePanel>
+    </div>
+</MainGridLayout>

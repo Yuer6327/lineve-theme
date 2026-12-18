@@ -1,0 +1,139 @@
+/* 《起句》基础重置 —— 取自 ui-reframe-demo/tokens.css 的重置段，
+   另加两条：保留旧站 rem 基准（html 14/16px）与原生细滚动条。
+   取代 <html>/<body> 上原来的 Tailwind 类（bg-[var(--page-bg)] transition
+   text-[14px] md:text-[16px] / min-h-screen transition）。 */
+
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+}
+
+html {
+	-webkit-text-size-adjust: 100%;
+	/* 旧站由 <html class="text-[14px] md:text-[16px]"> 提供 rem 基准，
+	   移除该类后在此保留，旧组件的 rem 尺寸不变 */
+	font-size: 14px;
+	/* 原生细滚动条（取代 body 上的 OverlayScrollbars） */
+	scrollbar-width: thin;
+	scrollbar-color: var(--control-line) transparent;
+}
+
+@media (min-width: 768px) {
+	html {
+		font-size: 16px;
+	}
+}
+
+html,
+body {
+	transition: background-color 200ms ease, color 200ms ease;
+}
+
+body {
+	margin: 0;
+	min-height: 100vh;
+	background: var(--paper);
+	color: var(--ink);
+	font: 400 14px/1.7 var(--font-ui);
+	font-synthesis: none;
+	-webkit-font-smoothing: antialiased;
+}
+
+/* 所有输入框的占位文字统一走 token；没有单独写占位色的输入（如门禁 .gate-input）
+   也能得到足够的对比度，而不是 Tailwind 预设的 #9ca3af。 */
+input::placeholder,
+textarea::placeholder {
+	color: var(--placeholder);
+}
+
+a {
+	color: inherit;
+	text-decoration: none;
+}
+
+button {
+	font: inherit;
+	color: inherit;
+	background: none;
+	border: 0;
+	padding: 0;
+	cursor: pointer;
+}
+
+a,
+button {
+	-webkit-tap-highlight-color: transparent;
+}
+
+:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 3px;
+}
+
+::selection {
+	background: var(--selection);
+}
+
+img {
+	display: block;
+	max-width: 100%;
+	height: auto;
+}
+
+h1,
+h2,
+h3,
+p,
+figure,
+ul,
+ol {
+	margin: 0;
+	padding: 0;
+}
+
+ul,
+ol {
+	list-style: none;
+}
+
+.skip {
+	position: absolute;
+	left: var(--pad);
+	top: 0;
+	z-index: 100;
+	padding: 10px 14px;
+	background: var(--paper);
+	border: 1px solid var(--control-line);
+	font-size: 12px;
+	transform: translateY(-120%);
+}
+
+.skip:focus {
+	transform: none;
+}
+
+.shell {
+	position: relative;
+	max-width: var(--shell);
+	margin: 0 auto;
+	padding: 0 var(--pad);
+}
+
+.visually-hidden {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		transition: none !important;
+		animation: none !important;
+	}
+}

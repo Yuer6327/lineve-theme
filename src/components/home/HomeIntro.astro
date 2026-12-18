@@ -1,0 +1,8 @@
+---
+import { siteConfig } from "../../config";
+---
+
+<section class="intro">
+	<h1>{siteConfig.homeOpening.lead}<span>{siteConfig.homeOpening.accent}</span></h1>
+	{siteConfig.homeEdition && <span class="edition" lang="en">{siteConfig.homeEdition}</span>}
+</section>

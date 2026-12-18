@@ -1,0 +1,313 @@
+@tailwind components;
+
+/* 正文/界面走各平台默认字体（零 webfont 下载）：苹果→苹方、Windows→微软雅黑、
+   小米→MiSans、华为→HarmonyOS Sans、OPPO→OPPO Sans，其余回落思源黑体 */
+body {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto,
+        "PingFang SC", "HarmonyOS Sans SC", "MiSans", "HONOR Sans", "OPPO Sans",
+        "Microsoft YaHei", "Noto Sans CJK SC", "WenQuanYi Micro Hei", sans-serif;
+}
+
+@layer components {
+    .card-base {
+        @apply rounded-[var(--radius-large)] overflow-hidden bg-[var(--card-bg)] transition border border-[var(--tk-card-border)];
+    }
+    h1, h2, h3, h4, h5, h6, p, a, span, li, ul, ol, blockquote, code, pre, table, th, td, strong {
+        @apply transition;
+    }
+    .expand-animation {
+        @apply relative before:transition active:bg-none hover:before:bg-[var(--btn-plain-bg-hover)] active:before:bg-[var(--btn-plain-bg-active)] z-0
+        before:absolute before:rounded-[inherit] before:inset-0 before:scale-[0.85] hover:before:scale-100 before:-z-10;
+    }
+    .link {
+        @apply transition rounded-md p-1 -m-1 expand-animation;
+    }
+    .link-lg {
+        @apply transition rounded-md p-1.5 -m-1.5 expand-animation;
+    }
+    .float-panel {
+        @apply top-[5.25rem] rounded-[var(--radius-large)] overflow-hidden bg-[var(--float-panel-bg)] transition border border-[var(--tk-card-border)]
+    }
+    .float-panel-closed {
+        @apply -translate-y-1 opacity-0 pointer-events-none
+    }
+    .search-panel mark {
+        @apply bg-transparent text-[var(--primary)]
+    }
+
+    .btn-card {
+        @apply transition flex items-center justify-center bg-[var(--card-bg)] hover:bg-[var(--btn-card-bg-hover)]
+        active:bg-[var(--btn-card-bg-active)] border border-[var(--tk-card-border)]
+    }
+    .btn-card.disabled {
+        @apply pointer-events-none text-black/10 dark:text-white/10
+    }
+    .btn-plain {
+        @apply transition relative flex items-center justify-center bg-none
+        text-black/75 hover:text-[var(--primary)] dark:text-white/75 dark:hover:text-[var(--primary)];
+        &:not(.scale-animation) {
+            @apply hover:bg-[var(--btn-plain-bg-hover)] active:bg-[var(--btn-plain-bg-active)]
+        }
+        &.scale-animation {
+            @apply expand-animation;
+            &.current-theme-btn {
+                @apply before:scale-100 before:opacity-100 before:bg-[var(--btn-plain-bg-hover)] text-[var(--primary)]
+            }
+        }
+    }
+    .btn-regular {
+        @apply transition flex items-center justify-center bg-[var(--btn-regular-bg)] hover:bg-[var(--btn-regular-bg-hover)] active:bg-[var(--btn-regular-bg-active)]
+        text-[var(--btn-content)] dark:text-white/[0.75]
+    }
+
+    .link-underline {
+        @apply transition underline decoration-2 decoration-dashed decoration-[var(--link-underline)]
+        hover:decoration-[var(--link-hover)] active:decoration-[var(--link-active)] underline-offset-[0.25rem]
+    }
+
+    .toc-hide,
+    .toc-not-ready {
+        @apply opacity-0 pointer-events-none
+    }
+
+    #toc-inner-wrapper {
+        -webkit-mask-image: linear-gradient(to bottom, transparent 0%, black 2rem, black calc(100% - 2rem), transparent 100%);
+        mask-image: linear-gradient(to bottom, transparent 0%, black 2rem, black calc(100% - 2rem), transparent 100%);
+    }
+
+    .hide-scrollbar {
+        scrollbar-width: none;
+        -ms-overflow-style: none;
+    }
+    .hide-scrollbar::-webkit-scrollbar {
+        display: none;
+    }
+
+    /* 全站文本透明度阶梯（统一小字对比度用，勿在组件里单独覆盖）：
+       暗色档距 ~0.15 一档；text-30/50 是小字主力档，旧值（0.22/0.38）在暗色下
+       对比度只有 ~2:1，2026-10-05 统一调深一档。改这里即全站生效。 */
+    .text-90 {
+        @apply text-black/90 dark:text-white/[0.87]
+    }
+    .text-75 {
+        @apply text-black/75 dark:text-white/[0.70]
+    }
+    .text-50 {
+        @apply text-black/60 dark:text-white/[0.55]
+    }
+    .text-30 {
+        @apply text-black/45 dark:text-white/[0.42]
+    }
+    .text-25 {
+        @apply text-black/40 dark:text-white/[0.36]
+    }
+
+    .meta-icon {
+        @apply w-8 h-8 transition rounded-md flex items-center justify-center bg-[var(--btn-regular-bg)]
+        text-[var(--btn-content)] mr-2 border border-[var(--tk-card-border)]
+    }
+    .with-divider {
+        @apply before:content-['/'] before:ml-1.5 before:mr-1.5 before:text-[var(--meta-divider)] before:text-sm
+        before:font-medium before:first-of-type:hidden before:transition
+    }
+
+    .btn-regular-dark {
+        @apply flex items-center justify-center
+        bg-[var(--image-line)] hover:bg-[var(--control-line)] active:bg-[var(--muted)]
+    }
+    .btn-regular-dark.success {
+        @apply bg-[var(--accent)]
+    }
+}
+
+.custom-md img, #post-cover img {
+    @apply cursor-zoom-in
+}
+
+::selection {
+    background-color: var(--selection-bg)
+}
+
+/* 侧栏合并卡片内的同级区块分隔:虚线(松散并列),区别于卡片外框的实线(结构边界) */
+.sidebar-divider {
+    border-top: 2px dashed var(--line-color);
+    margin: 0.375rem 1rem 0.125rem;
+    flex-shrink: 0;
+}
+
+/* ===== 顶栏：实色卡片（与全站卡片同材质，无玻璃/模糊特效） =====
+ * 亮暗对比度由 --card-bg 实底保证；品牌绿竖条 + 当前页高亮见下方与 Navbar.astro */
+#navbar a.nav-link-active {
+    color: var(--primary);
+}
+#navbar a.nav-link-active:before {
+    background-color: var(--btn-plain-bg-hover);
+    transform: scale(1);
+}
+
+
+
+.curve-loader-host,
+
+.img-lazy {
+
+    position: relative;
+
+    display: block;
+
+    overflow: hidden;
+
+}
+
+.curve-loader-host {
+
+    min-height: 10rem;
+
+    background: var(--btn-regular-bg);
+
+    border-radius: 0.75rem;
+
+}
+
+.img-lazy:not(.is-loaded) {
+
+    background: var(--btn-regular-bg);
+
+}
+
+.curve-loader-host.is-loaded,
+
+.img-lazy.is-loaded {
+
+    min-height: 0;
+
+    background: transparent;
+
+}
+
+.curve-loader-host img,
+
+.img-lazy img {
+
+    opacity: 0;
+
+    transition: opacity 280ms cubic-bezier(0.16, 1, 0.3, 1);
+
+}
+
+.curve-loader-host.is-loaded img,
+
+.img-lazy.is-loaded img {
+
+    opacity: 1;
+
+}
+
+.curve-loader {
+
+    position: absolute;
+
+    inset: 0;
+
+    z-index: 2;
+
+    display: flex;
+
+    align-items: center;
+
+    justify-content: center;
+
+    pointer-events: none;
+
+    color: var(--primary);
+
+}
+
+.curve-loader svg {
+
+    width: min(46%, 5.5rem);
+
+    height: min(46%, 5.5rem);
+
+    max-width: 100%;
+
+    max-height: 100%;
+
+    overflow: visible;
+
+}
+
+.curve-loader--inline {
+
+    position: relative;
+
+    inset: auto;
+
+    display: inline-flex;
+
+    width: 1.05em;
+
+    height: 1.05em;
+
+    vertical-align: -0.12em;
+
+}
+
+.curve-loader--inline svg {
+
+    width: 100%;
+
+    height: 100%;
+
+}
+
+.curve-loader-host.is-loaded > .curve-loader,
+
+.img-lazy.is-loaded > .curve-loader {
+
+    display: none;
+
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+    .curve-loader-host img,
+
+    .img-lazy img {
+
+        transition: none;
+
+    }
+
+}
+
+
+/* ============ 移动端触控热区（视觉尺寸不变） ============ */
+/* 文章页工具按钮（h-9≈36px）、反应按钮、标签 chip 低于 44px 建议值：
+   用透明伪元素把可点区域四周扩 4px，不改变任何可见尺寸 */
+@media (max-width: 767px) {
+    .share-btn,
+    .readlater-btn,
+    .qrcode-btn,
+    .reaction-btn,
+    .tag-chip {
+        position: relative;
+    }
+
+    .share-btn::after,
+    .readlater-btn::after,
+    .qrcode-btn::after,
+    .reaction-btn::after,
+    .tag-chip::after {
+        content: '';
+        position: absolute;
+        inset: -4px;
+    }
+}
+
+/* 留言删除按钮的触屏常显与键盘显形规则在 board.astro 的 <style is:inline> 中：
+   不能进打包 CSS —— 媒体查询里声明 opacity 会触发 esbuild 压缩器的选择器融合缺陷，
+   在 dist 里生成 ".board-delete-btn.<无关类>{opacity:1}" 垃圾规则（2026-11 审查发现）；
+   is:inline 只随 /board/ 页原样下发，绕开压缩器。 */
+
+/* 项目页的分类区块与卡片样式已迁到 src/styles/qijv/pages.css（WP3 行式布局）。 */

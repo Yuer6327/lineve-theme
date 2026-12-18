@@ -1,0 +1,16 @@
+---
+interface Props {
+	currentPage: number;
+	lastPage: number;
+	prevUrl?: string;
+	nextUrl?: string;
+}
+
+const { currentPage, lastPage, prevUrl, nextUrl } = Astro.props;
+---
+
+<nav class="pager" aria-label="分页">
+	{prevUrl ? <a href={prevUrl}>← 上一页</a> : <span></span>}
+	<span class="count">第 {currentPage} / {lastPage} 页</span>
+	{nextUrl ? <a href={nextUrl}>下一页 →</a> : <span>已经到底了。</span>}
+</nav>

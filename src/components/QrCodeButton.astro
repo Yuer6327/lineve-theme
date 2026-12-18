@@ -1,0 +1,370 @@
+---
+interface Props {
+    title: string;
+    url: string;
+    description?: string;
+    published?: Date;
+    class?: string;
+}
+
+const { title, url, description, published } = Astro.props;
+const className = Astro.props.class || "";
+
+const dateText = published ? published.toISOString().substring(0, 10) : "";
+const iconSrc = "/apple-touch-icon.png";
+---
+
+<div class:list={["qrcode-btn-container", className]}>
+    <button
+        type="button"
+        class="qrcode-btn post-action"
+        data-title={title}
+        data-url={url}
+        data-description={description || ""}
+        data-published={dateText}
+        data-icon-src={iconSrc}
+        aria-haspopup="dialog"
+    >
+        二维码
+    </button>
+
+    <div class="qrcode-popup" role="dialog" aria-modal="true" aria-label="分享二维码">
+        <div class="qrcode-poster">
+            <canvas class="poster-canvas"></canvas>
+            <div class="qrcode-foot">
+                <button type="button" class="qrcode-copy-btn">复制图片</button>
+                <button type="button" class="qrcode-close" aria-label="关闭二维码">关闭</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script is:inline>
+(function () {
+    if (window.__qrCodeInit) return;
+    window.__qrCodeInit = true;
+
+    // ---- 网站字体 + Apple 风格排版 ----
+    var POSTER_W = 640;
+    var POSTER_H = 760;
+    var PAD = 40;          // 内边距（更紧凑）
+    var RADIUS = 0;        // 整图圆角（《起句》圆角为 0）
+    var QR_INK = "#222222"; // 二维码与海报文字用墨色，不引入第二种彩色
+    var INK = "#1d1d1f";   // 主文本
+    var SUBTLE = "#86868b"; // 次级文本
+    var FONT = '"LXGW WenKai Screen R",-apple-system,"Segoe UI",sans-serif';
+    var FONT_LABEL = "LXGW WenKai Screen R";
+
+    function loadScript(src, cb) {
+        var s = document.createElement("script");
+        s.src = src;
+        s.onload = function () { cb(null); };
+        s.onerror = function () { cb(new Error("load failed: " + src)); };
+        document.head.appendChild(s);
+    }
+
+    function roundRectPath(ctx, x, y, w, h, r) {
+        r = Math.min(r, w / 2, h / 2);
+        ctx.moveTo(x + r, y);
+        ctx.lineTo(x + w - r, y);
+        ctx.arcTo(x + w, y, x + w, y + r, r);
+        ctx.lineTo(x + w, y + h - r);
+        ctx.arcTo(x + w, y + h, x + w - r, y + h, r);
+        ctx.lineTo(x + r, y + h);
+        ctx.arcTo(x, y + h, x, y + h - r, r);
+        ctx.lineTo(x, y + r);
+        ctx.arcTo(x, y, x + r, y, r);
+        ctx.closePath();
+    }
+
+    // 逐字换行 + 截断省略
+    function fitLines(ctx, text, maxW, maxLines) {
+        if (!text) return [];
+        var lines = [];
+        var cur = "";
+        var i = 0, n = text.length;
+        while (i < n) {
+            var ch = text[i];
+            if (cur && ctx.measureText(cur + ch).width > maxW) {
+                lines.push(cur);
+                cur = "";
+                if (lines.length === maxLines) break;
+                continue;
+            }
+            cur += ch;
+            i++;
+        }
+        if (cur && lines.length < maxLines) lines.push(cur);
+        if (i < n || lines.length > maxLines) {
+            var last = lines.pop() || "";
+            while (ctx.measureText(last + "…").width > maxW && last.length > 0) last = last.slice(0, -1);
+            lines.push(last + "…");
+            lines = lines.slice(0, maxLines);
+        }
+        return lines;
+    }
+
+    // 中心图标（白底圆角衬垫）
+    function drawLogoInto(ctx, cx, cy, qs, iconSrc, cb) {
+        var img = new Image();
+        img.crossOrigin = "anonymous";
+        img.onload = function () {
+            try {
+                var ls = qs * 0.18;
+                var pad = ls * 0.25;
+                var x = cx - ls / 2, y = cy - ls / 2;
+                ctx.fillStyle = "#ffffff";
+                ctx.beginPath();
+                roundRectPath(ctx, x - pad, y - pad, ls + pad * 2, ls + pad * 2, ls * 0.22 + pad);
+                ctx.fill();
+                ctx.save();
+                ctx.beginPath();
+                roundRectPath(ctx, x, y, ls, ls, ls * 0.18);
+                ctx.clip();
+                ctx.drawImage(img, x, y, ls, ls);
+                ctx.restore();
+                cb(null);
+            } catch (e) { cb(e); }
+        };
+        img.onerror = function () { cb(null); };
+        img.src = iconSrc;
+    }
+
+    // 画方形像素二维码（纯深绿实色 + 圆角定位角，扫描可靠）
+    function drawQRInto(ctx, text, qx, qy, qs, iconSrc, cb) {
+        var lib = window.qrcode;
+        if (!lib) {
+            loadScript("/qrcode.min.js", function (err) {
+                if (err) { cb(err); return; }
+                drawQRInto(ctx, text, qx, qy, qs, iconSrc, cb);
+            });
+            return;
+        }
+        try {
+            var qr = window.qrcode(0, "M");
+            qr.addData(text);
+            qr.make();
+            var n = qr.getModuleCount();
+            var cell = qs / n;
+
+            // 数据模块：方形、纯深绿实色（渐变会破坏二值化对比度，弃用）
+            ctx.fillStyle = QR_INK;
+            for (var r = 0; r < n; r++) {
+                for (var c = 0; c < n; c++) {
+                    if (inFinderRegion(r, c, n)) continue;
+                    if (qr.isDark(r, c)) ctx.fillRect(qx + c * cell, qy + r * cell, cell + 0.5, cell + 0.5);
+                }
+            }
+
+            // 定位角：深绿实心 + 圆角，现代感（不额外加外框——同色外框会干扰扫描定位）
+            drawFinderEye(ctx, qx, qy, cell, QR_INK);                       // 左上
+            drawFinderEye(ctx, qx + (n - 7) * cell, qy, cell, QR_INK);      // 右上
+            drawFinderEye(ctx, qx, qy + (n - 7) * cell, cell, QR_INK);      // 左下
+
+            drawLogoInto(ctx, qx + qs / 2, qy + qs / 2, qs, iconSrc, cb);
+        } catch (e) { cb(e); }
+    }
+
+    // 定位角所在 7×7 区域（含安全白边判定）
+    function inFinderRegion(r, c, n) {
+        if (r < 7 && c < 7) return true;
+        if (r < 7 && c >= n - 7) return true;
+        if (r >= n - 7 && c < 7) return true;
+        return false;
+    }
+
+    // 圆角定位角：外环圆角 + 白色分隔环 + 中心方块
+    function drawFinderEye(ctx, x0, y0, cell, color) {
+        ctx.fillStyle = color;
+        // 外环 7×7，大圆角
+        ctx.beginPath();
+        roundRectPath(ctx, x0, y0, cell * 7, cell * 7, cell * 2);
+        ctx.fill();
+        // 白色分隔环 5×5
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath();
+        roundRectPath(ctx, x0 + cell, y0 + cell, cell * 5, cell * 5, cell * 1.3);
+        ctx.fill();
+        // 中心方块 3×3，轻微圆角
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        roundRectPath(ctx, x0 + cell * 2, y0 + cell * 2, cell * 3, cell * 3, cell * 0.5);
+        ctx.fill();
+    }
+
+    // 合成整张海报
+    function drawPoster(canvas, data, cb) {
+        var dpr = 2;
+        canvas.width = POSTER_W * dpr;
+        canvas.height = POSTER_H * dpr;
+        var ctx = canvas.getContext("2d");
+        ctx.scale(dpr, dpr);
+        ctx.textBaseline = "top";
+
+        // 白底整图大圆角
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath();
+        roundRectPath(ctx, 0, 0, POSTER_W, POSTER_H, RADIUS);
+        ctx.fill();
+
+        var maxW = POSTER_W - PAD * 2;
+
+        // 标题（紧凑：2 行上限，行距收紧）
+        ctx.fillStyle = INK;
+        ctx.font = "700 28px " + FONT;
+        var titleLines = fitLines(ctx, data.title || "", maxW, 2);
+        var y = PAD;
+        for (var i = 0; i < titleLines.length; i++) {
+            ctx.fillText(titleLines[i], PAD, y);
+            y += 38;
+        }
+
+        // 日期
+        if (data.published) {
+            y += 10;
+            ctx.fillStyle = SUBTLE;
+            ctx.font = "400 15px " + FONT;
+            ctx.fillText(data.published, PAD, y);
+            y += 20;
+        }
+
+        // 简介（紧凑：2 行上限）
+        var descY = y + 16;
+        if (data.description) {
+            ctx.fillStyle = INK;
+            ctx.font = "400 17px " + FONT;
+            var descLines = fitLines(ctx, data.description, maxW, 2);
+            for (var j = 0; j < descLines.length; j++) {
+                ctx.fillText(descLines[j], PAD, descY + j * 26);
+            }
+            y = descY + descLines.length * 26;
+        }
+
+        // 二维码区域：占剩余空间，四周保留 ≥4 模块白边保证扫描可靠
+        var qrTop = y + 32;
+        var qrBottom = POSTER_H - PAD;
+        var qrSize = qrBottom - qrTop;
+        var qrY = qrTop;
+        var qrX = (POSTER_W - qrSize) / 2;
+
+        // 让 QR 本体四周至少留出 4 模块白边（29 模块 + 8 = 37 份）
+        var cell = qrSize / 29;
+        var quiet = Math.min(Math.floor(cell * 4), qrX); // 左右受海报边距限制
+        var inner = qrSize - quiet * 2;
+        if (inner > 0) {
+            qrX = qrX + quiet;
+            qrY = qrY + quiet;
+            qrSize = inner;
+        }
+        drawQRInto(ctx, data.url, qrX, qrY, qrSize, data.iconSrc, cb);
+    }
+
+    // ---- 打开弹层并合成海报 ----
+    function openPopup(container) {
+        var popup = container.querySelector(".qrcode-popup");
+        var btn = container.querySelector(".qrcode-btn");
+        var canvas = popup.querySelector(".poster-canvas");
+        var data = {
+            title: btn.dataset.title,
+            url: btn.dataset.url,
+            description: btn.dataset.description,
+            published: btn.dataset.published,
+            iconSrc: btn.dataset.iconSrc,
+        };
+        // 移到 body 末尾置顶，脱离页面 transform 祖先的层叠上下文
+        popup._host = container;
+        popup._trigger = btn;
+        document.body.appendChild(popup);
+        // 先置为关闭态，强制回流后加 open，触发淡入上浮动画
+        popup.classList.remove("open");
+        void popup.offsetWidth;
+        popup.classList.add("open");
+        document.body.style.overflow = "hidden";
+        var closeBtn = popup.querySelector(".qrcode-close");
+        if (closeBtn) closeBtn.focus();
+        // 等待网站字体就绪，避免 canvas 首绘文字缺失
+        function render() {
+            drawPoster(canvas, data, function () {});
+        }
+        if (document.fonts && document.fonts.load) {
+            var ready = false;
+            function done() { if (!ready) { ready = true; render(); } }
+            document.fonts.load('700 28px "' + FONT_LABEL + '"').then(done, done);
+            document.fonts.load('400 15px "' + FONT_LABEL + '"').then(done, done);
+            setTimeout(done, 800);
+        } else {
+            render();
+        }
+    }
+
+    function closePopup(popup) {
+        if (!popup.classList.contains("open")) return;
+        popup.classList.remove("open");
+        document.body.style.overflow = "";
+        var trigger = popup._trigger;
+        if (trigger && trigger.isConnected) {
+            // 关闭后把焦点还给打开弹层的按钮（Esc、点击外部都走这里）
+            setTimeout(function () {
+                trigger.focus();
+            }, 0);
+        }
+        var host = popup._host;
+        if (host && popup.parentElement !== host) {
+            // 等关闭过渡结束后再移回容器，避免动画瞬间打断
+            setTimeout(function () {
+                if (!popup.classList.contains("open") && popup.parentElement !== host) {
+                    host.appendChild(popup);
+                }
+            }, 380);
+        }
+    }
+
+    // ---- 复制海报到剪贴板 ----
+    function copyPoster(popup) {
+        var canvas = popup.querySelector(".poster-canvas");
+        var btn = popup.querySelector(".qrcode-copy-btn");
+        var origText = btn.textContent;
+        function done(ok) {
+            if (!ok) return;
+            btn.classList.add("copied");
+            btn.textContent = "已复制";
+            clearTimeout(btn._t);
+            btn._t = setTimeout(function () {
+                btn.classList.remove("copied");
+                btn.textContent = origText;
+            }, 1500);
+        }
+        canvas.toBlob(function (blob) {
+            if (!blob) return;
+            var item = new ClipboardItem({ "image/png": blob });
+            navigator.clipboard.write([item]).then(function () { done(true); }, function () {});
+        }, "image/png");
+    }
+
+    // ---- 事件委托（兼容 Swup 重渲染） ----
+    document.addEventListener("click", function (e) {
+        var target = e.target;
+        var popup = target.closest ? target.closest(".qrcode-popup") : null;
+        if (popup) {
+            // 弹层内部点击：点遮罩自身或关闭按钮 → 关闭；点复制按钮 → 复制
+            if (target === popup || target.closest(".qrcode-close")) {
+                closePopup(popup);
+            } else if (target.closest(".qrcode-copy-btn")) {
+                copyPoster(popup);
+            }
+            return;
+        }
+        var container = target.closest ? target.closest(".qrcode-btn-container") : null;
+        if (container && target.closest(".qrcode-btn")) {
+            openPopup(container);
+        }
+    });
+
+    document.addEventListener("keydown", function (e) {
+        if (e.key === "Escape") {
+            var openPopupEl = document.querySelector(".qrcode-popup.open");
+            if (openPopupEl) closePopup(openPopupEl);
+        }
+    });
+})();
+</script>

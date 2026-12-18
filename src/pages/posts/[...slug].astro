@@ -1,0 +1,195 @@
+---
+import { render } from "astro:content";
+import path from "node:path";
+import Comment from "@components/comment/index.astro";
+import AccessGate from "@components/misc/AccessGate.astro";
+import License from "@components/misc/License.astro";
+import Markdown from "@components/misc/Markdown.astro";
+import PasswordProtect from "@components/misc/PasswordProtect.astro";
+import PostAssets from "@components/misc/PostAssets.astro";
+import MainGridLayout from "@layouts/MainGridLayout.astro";
+import { getEntrySlug, getSortedPosts } from "@utils/content-utils";
+import { isAccessGated } from "@utils/post-access";
+import { getCategoryUrl, getDir, getPostUrlBySlug, getTagUrl } from "@utils/url-utils";
+import { commentConfig, licenseConfig, profileConfig, siteConfig } from "src/config";
+import ImageWrapper from "../../components/misc/ImageWrapper.astro";
+import QrCodeButton from "../../components/QrCodeButton.astro";
+import ShareButton from "../../components/ShareButton.astro";
+import TOC from "../../components/widget/TOC.astro";
+import { formatDateToYYYYMMDD } from "../../utils/date-utils";
+
+export async function getStaticPaths() {
+	const blogEntries = await getSortedPosts();
+	return blogEntries.map((entry) => ({
+		params: { slug: getEntrySlug(entry) },
+		props: { entry },
+	}));
+}
+
+const { entry } = Astro.props;
+const renderResult = await render(entry);
+const { Content, headings, remarkPluginFrontmatter } = renderResult;
+const hasPasswordProtection = Boolean(entry.data.password?.trim());
+const accessGated = isAccessGated(entry.data);
+const isRestricted = hasPasswordProtection || accessGated;
+// 受限文章正文未解锁前不暴露目录结构（与密码文章一致）。
+// 目录只收 H2 及配置允许的更深层级；没有可显示的标题时不输出空白块。
+const tocHeadings = isRestricted
+	? []
+	: headings.filter((heading) => heading.depth >= 2 && heading.depth < 2 + siteConfig.toc.depth);
+const showToc = siteConfig.toc.enable && tocHeadings.length > 0;
+// 与 <Comment> 组件的渲染条件保持一致：只有启用了 twikoo 且本页有评论区时，
+// 才需要加载评论门禁脚本。受限文章不渲染评论区（评论可能讨论受限正文），
+// 门禁脚本也无需加载。
+const hasComment = Boolean(commentConfig?.twikoo) && !accessGated;
+// 是否有数学公式（由 remark-detect-math 在构建期写入 frontmatter）：
+// 决定是否加载 katex.css，全站仅少数文章真正用到
+const hasMath = Boolean(remarkPluginFrontmatter.hasMath);
+const postUrl = Astro.url.toString();
+
+// 受限文章不输出封面、说明、字数与阅读时间；封面文件只在公开文章的 HTML 里出现
+const publicCover = isRestricted ? "" : entry.data.image || "";
+const coverBasePath = path.join("content/posts/", getDir(entry.id));
+const publishedIso = formatDateToYYYYMMDD(entry.data.published);
+const publishedDots = publishedIso.replaceAll("-", ".");
+const updatedIso =
+	entry.data.updated && entry.data.updated.getTime() !== entry.data.published.getTime()
+		? formatDateToYYYYMMDD(entry.data.updated)
+		: "";
+const updatedDots = updatedIso ? updatedIso.replaceAll("-", ".") : "";
+
+const jsonLd = {
+	"@context": "https://schema.org",
+	"@type": "BlogPosting",
+	headline: entry.data.title,
+	description: entry.data.description || entry.data.title,
+	keywords: entry.data.tags,
+	author: {
+		"@type": "Person",
+		name: profileConfig.name,
+		url: Astro.site,
+	},
+	datePublished: formatDateToYYYYMMDD(entry.data.published),
+	inLanguage: entry.data.lang
+		? entry.data.lang.replace("_", "-")
+		: siteConfig.lang.replace("_", "-"),
+	// TODO include cover image here
+};
+---
+<MainGridLayout banner={publicCover} title={entry.data.title} description={entry.data.description} lang={entry.data.lang} setOGTypeArticle={true} ogImage={isRestricted ? "/favicon/gravatar.png" : (publicCover || "/favicon/gravatar.png")} headings={tocHeadings} hasComment={hasComment} hasMath={hasMath}>
+    <script is:inline slot="head" type="application/ld+json" set:html={JSON.stringify(jsonLd)}></script>
+
+    <article class="post">
+        <header class="post-head">
+            <div class="post-rail">
+                <a href="/" data-back>← 回到文字</a>
+                <time datetime={publishedIso}>{publishedDots}</time>
+                {!isRestricted && (
+                    <span class="post-rail-read">
+                        {remarkPluginFrontmatter.words} 字 · 约 {remarkPluginFrontmatter.minutes} 分钟
+                    </span>
+                )}
+            </div>
+
+            <div class="post-title">
+                {(entry.data.category || isRestricted) && (
+                    <div class="post-kicker">
+                        {entry.data.category && (
+                            <a class="post-cat" href={getCategoryUrl(entry.data.category)}>{entry.data.category}</a>
+                        )}
+                        {isRestricted && <span class="post-locked">受保护</span>}
+                    </div>
+                )}
+                <h1 data-pagefind-body data-pagefind-weight="10" data-pagefind-meta="title">{entry.data.title}</h1>
+                {!isRestricted && entry.data.description && <p class="post-desc">{entry.data.description}</p>}
+
+                <div class="post-meta-line">
+                    <span class="post-tags">
+                        {entry.data.tags.length > 0 ? (
+                            entry.data.tags.map((tag, index) => (
+                                <>
+                                    {index > 0 && <span class="post-tag-sep" aria-hidden="true"> / </span>}
+                                    <a href={getTagUrl(tag)}>{tag.trim()}</a>
+                                </>
+                            ))
+                        ) : (
+                            <span class="post-tags-empty">&nbsp;</span>
+                        )}
+                    </span>
+                    <span class="post-actions">
+                        <ShareButton title={entry.data.title} url={postUrl} />
+                        <QrCodeButton
+                            title={entry.data.title}
+                            url={postUrl}
+                            description={isRestricted ? "" : entry.data.description}
+                            published={entry.data.published}
+                        />
+                    </span>
+                </div>
+
+                {publicCover && (
+                    <div class="post-cover">
+                        {/* 封面是文章页首屏最大元素：eager + 高优先级；srcset 覆盖渲染宽度（最大 760px）的两倍 */}
+                        <ImageWrapper
+                            id="post-cover"
+                            src={publicCover}
+                            basePath={coverBasePath}
+                            alt=""
+                            eager
+                            fetchpriority="high"
+                            optimizeWidth={[480, 800, 1200, 1520]}
+                            sizes="(max-width: 700px) calc(100vw - 50px), 760px"
+                        />
+                    </div>
+                )}
+            </div>
+        </header>
+
+        <div class="post-body">
+            {showToc && (
+                <nav class="toc" id="toc" aria-label="文章目录">
+                    <TOC headings={tocHeadings} />
+                </nav>
+            )}
+
+            <div class="post-main">
+                <div class="post-content">
+                    <AccessGate slug={getEntrySlug(entry)} access={entry.data.access}>
+                        <PasswordProtect password={entry.data.password}>
+                            <Markdown class="markdown-content">
+                                <Content />
+                            </Markdown>
+                        </PasswordProtect>
+
+                        {entry.data.assets && entry.data.assets.length > 0 && <PostAssets assets={entry.data.assets} />}
+                    </AccessGate>
+                </div>
+
+                <footer class="post-foot">
+                    <span class="post-foot-left">
+                        <span>写于 {publishedDots}{updatedDots && <><br />更新于 {updatedDots}</>}</span>
+                        {!isRestricted && licenseConfig.enable && (
+                            <License
+                                title={entry.data.title}
+                                slug={getEntrySlug(entry)}
+                                pubDate={entry.data.published}
+                                class=""
+                            />
+                        )}
+                    </span>
+                    <span class="post-foot-neighbors">
+                        {entry.data.nextSlug && (
+                            <a href={getPostUrlBySlug(entry.data.nextSlug)}>上一篇：{entry.data.nextTitle}</a>
+                        )}
+                        {entry.data.prevSlug && (
+                            <a href={getPostUrlBySlug(entry.data.prevSlug)}>下一篇：{entry.data.prevTitle}</a>
+                        )}
+                    </span>
+                </footer>
+
+
+                {!accessGated && <Comment post={entry}></Comment>}
+            </div>
+        </div>
+    </article>
+</MainGridLayout>

@@ -1,0 +1,218 @@
+---
+import Categories from "./Categories.astro";
+import Profile from "./Profile.astro";
+import Tag from "./Tags.astro";
+import Weather from "./Weather.astro";
+---
+
+<aside class="side" id="side" aria-label="侧栏">
+	<div class="side-close">
+		<span>侧栏</span>
+		<button type="button" id="side-close">关闭</button>
+	</div>
+	<div class="side-inner" id="side-inner">
+		<Profile />
+		<Weather />
+		<Tag />
+		<Categories />
+	</div>
+</aside>
+
+<script>
+	// 侧栏在 #swup-container 之外常驻；这里只管版式行为，不重建小部件。
+	// 规则见 docs/ui-reframe-decisions.md：侧栏自身永不单独滚动；
+	// 文章页收成右侧抽屉（悬停滑入 / 标签点击打开 / Esc 与遮罩关闭）。
+	// 全局 Window.swup 由 @swup/astro 声明为必填的 AstroIntegration（类型不准），
+	// 这里按实际运行时用法断言；Omit 避免与其必填字段冲突。
+	type SideWindow = Omit<Window, "swup"> & {
+		__qijvSideInit?: boolean;
+		swup?: { hooks?: { on: (name: string, fn: (arg?: unknown) => void) => void } };
+	};
+
+	const w = window as SideWindow;
+	const body = document.body;
+	const side = document.getElementById("side");
+	const sideInner = document.getElementById("side-inner");
+	const tab = document.getElementById("side-tab");
+	const scrim = document.getElementById("scrim");
+	const closeBtn = document.getElementById("side-close");
+
+	if (side && sideInner && tab && scrim && closeBtn && !w.__qijvSideInit) {
+		w.__qijvSideInit = true;
+
+		const EDGE = 24;
+		const viewOf = (pathname: string) => (pathname.startsWith("/posts/") ? "post" : "page");
+		let view = viewOf(location.pathname);
+		let openedBy = "hover";
+		let openTimer = 0;
+		let closeTimer = 0;
+
+		const clearOpen = () => {
+			window.clearTimeout(openTimer);
+			openTimer = 0;
+		};
+		const clearClose = () => {
+			window.clearTimeout(closeTimer);
+			closeTimer = 0;
+		};
+		const isOpen = () => body.classList.contains("side-open");
+
+		const syncSide = () => {
+			side.inert = view === "post" && !isOpen();
+			tab.setAttribute("aria-expanded", String(view === "post" && isOpen()));
+		};
+
+		// 侧栏不单独滚动：列表页放得下就吸顶，放不下跟着页面一起滚。
+		const syncSideFit = () => {
+			side.classList.toggle(
+				"is-short",
+				view !== "post" &&
+					window.innerWidth > 1099 &&
+					side.offsetHeight <= window.innerHeight - 64,
+			);
+		};
+
+		// 文章页抽屉 overflow: hidden，内容随页面滚动做 translateY（滚轮永远滚动页面）。
+		const syncSideScroll = () => {
+			if (view !== "post") {
+				sideInner.style.transform = "";
+				return;
+			}
+			const max = Math.max(0, sideInner.scrollHeight - (window.innerHeight - 104));
+			const y = Math.min(window.scrollY, max);
+			sideInner.style.transform = y ? `translateY(${-y}px)` : "";
+		};
+
+		const syncAll = () => {
+			syncSide();
+			syncSideFit();
+			syncSideScroll();
+		};
+
+		const inZone = (x: number) => x >= document.documentElement.clientWidth - EDGE;
+
+		const openSide = (by: "hover" | "click") => {
+			if (view !== "post" || isOpen()) return;
+			clearOpen();
+			openedBy = by;
+			body.classList.add("side-open");
+			body.classList.toggle("by-click", by === "click");
+			syncSide();
+			if (by === "click") (closeBtn as HTMLElement).focus();
+		};
+
+		const closeSide = (returnFocus: boolean) => {
+			clearOpen();
+			clearClose();
+			if (!isOpen()) return;
+			body.classList.remove("side-open", "by-click");
+			syncSide();
+			if (returnFocus) (tab as HTMLElement).focus();
+		};
+
+		document.addEventListener("pointermove", (e) => {
+			if (e.pointerType !== "mouse" || view !== "post") return;
+			if (!isOpen()) {
+				// 停留 140ms 才打开：路过（比如去够滚动条）不会误触
+				if (inZone(e.clientX)) {
+					if (!openTimer) openTimer = window.setTimeout(() => openSide("hover"), 140);
+				} else {
+					clearOpen();
+				}
+				return;
+			}
+			if (openedBy !== "hover") return;
+			const r = side.getBoundingClientRect();
+			const inside =
+				e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+			if (inside || inZone(e.clientX)) clearClose();
+			else if (!closeTimer) closeTimer = window.setTimeout(() => closeSide(false), 200);
+		});
+
+		document.documentElement.addEventListener("mouseleave", () => {
+			if (view !== "post") return;
+			clearOpen();
+			if (openedBy === "hover") closeSide(false);
+		});
+
+		tab.addEventListener("click", () => (isOpen() ? closeSide(true) : openSide("click")));
+		closeBtn.addEventListener("click", () => closeSide(true));
+		scrim.addEventListener("click", () => closeSide(true));
+
+		document.addEventListener("keydown", (e) => {
+			if (e.key === "Escape" && isOpen()) closeSide(true);
+		});
+
+		window.addEventListener("resize", syncAll);
+
+		let ticking = false;
+		window.addEventListener(
+			"scroll",
+			() => {
+				if (ticking) return;
+				ticking = true;
+				requestAnimationFrame(() => {
+					ticking = false;
+					syncSideScroll();
+				});
+			},
+			{ passive: true },
+		);
+
+		// Swup：换页前决定抽屉/栏位的过渡方向，换页后按新视图重算。
+		let pendingView: string | null = null;
+		const onVisitStart = (raw: unknown) => {
+			const visit = raw as { to?: { url?: string }; trigger?: { el?: Element } } | undefined;
+			const to = visit?.to?.url;
+			if (!to) return;
+			const target = viewOf(new URL(to, location.href).pathname);
+			pendingView = target;
+			closeSide(false);
+			// 列表 → 文章：侧栏先在原位滑出，再切成抽屉（避免位置跳变）
+			if (view !== "post" && target === "post") side.classList.add("leaving");
+		};
+
+		const onPageView = () => {
+			const next =
+				pendingView ?? viewOf(location.pathname);
+			pendingView = null;
+			const prev = view;
+			view = next;
+			// 与 Layout 的 page:view 同步；自己写一次，避免钩子注册顺序影响计算样式
+			body.dataset.view = view;
+
+			if (prev === "post" && view !== "post") {
+				// 文章 → 列表：从右侧滑回原位
+				side.classList.add("leaving");
+				requestAnimationFrame(() =>
+					requestAnimationFrame(() => side.classList.remove("leaving")),
+				);
+			} else {
+				side.classList.remove("leaving");
+			}
+
+			syncAll();
+		};
+
+		const onVisitAbort = () => {
+			pendingView = null;
+			side.classList.remove("leaving");
+			syncAll();
+		};
+
+		const setupSwup = () => {
+			const hooks = w.swup?.hooks;
+			if (!hooks) return;
+			hooks.on("visit:start", onVisitStart);
+			hooks.on("page:view", onPageView);
+			hooks.on("visit:abort", onVisitAbort);
+		};
+		if (w.swup?.hooks) {
+			setupSwup();
+		} else {
+			document.addEventListener("swup:enable", setupSwup);
+		}
+
+		syncAll();
+	}
+</script>

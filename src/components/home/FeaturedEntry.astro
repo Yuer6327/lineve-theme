@@ -1,0 +1,46 @@
+---
+import ImageWrapper from "../misc/ImageWrapper.astro";
+
+interface Props {
+	href: string;
+	title: string;
+	iso: string;
+	date: string;
+	meta: string;
+	quote: string;
+	lead: string;
+	cover: string;
+	coverBasePath: string;
+}
+
+const { href, title, iso, date, meta, quote, lead, cover, coverBasePath } =
+	Astro.props;
+---
+
+<article class="entry">
+	<div class="entry-meta">
+		<span class="num" aria-hidden="true">01</span>
+		<time datetime={iso}>{date}</time>
+		{meta && <span>{meta}</span>}
+	</div>
+	<div class="entry-main">
+		<div class="entry-text">
+			<h2><a href={href}>{title}</a></h2>
+			{quote && <p class="entry-quote">{quote}</p>}
+			{lead && <p class="entry-lead">{lead}</p>}
+			<a class="read-link" href={href}>从这里开始读 <span aria-hidden="true">↗</span></a>
+		</div>
+		{cover && (
+			<a class="entry-cover" href={href} tabindex="-1" aria-hidden="true">
+				<ImageWrapper
+					src={cover}
+					basePath={coverBasePath}
+					alt=""
+					class="entry-cover-inner"
+					optimizeWidth={[260, 520, 780]}
+					sizes="260px"
+				/>
+			</a>
+		)}
+	</div>
+</article>

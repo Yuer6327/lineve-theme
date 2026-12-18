@@ -1,0 +1,169 @@
+/* Expressive Code 外观：1px 发丝线、0 圆角、无阴影、深色墨块。
+   基础数值尽量走 astro.config.mjs 的 styleOverrides；这里只写 styleOverrides 表达不了的部分。
+   注意 ec.*.css 在站点 CSS 之后加载，所以这里的覆盖都带 .custom-md 前缀提高特异性，不用 !important。 */
+
+.custom-md .expressive-code {
+	margin: 36px 0;
+}
+
+/* 深色模式下 EC 会把折叠段 / 滚动条变量写在
+   `:root.dark .expressive-code`（0,3,0）上，必须用 (0,4,0) 才压得住。 */
+:root .custom-md .expressive-code,
+:root.dark .custom-md .expressive-code {
+	--ec-lineNumbers-fg: var(--faint);
+	--ec-lineNumbers-hlFg: var(--muted);
+	--ec-sbThumbCol: var(--line);
+	--ec-sbThumbHoverCol: var(--control-line);
+	--ec-cs-closedBgCol: transparent;
+	--ec-cs-closedBrdCol: var(--line);
+	--ec-cs-closedBrdWd: 1px;
+	/* 折叠摘要落在深色代码块上，不能用页面墨色；浅色主题下 #222 只有 1.1:1 */
+	--ec-cs-closedTextCol: color-mix(in srgb, var(--code-ink) 62%, var(--code-bg));
+	--ec-cs-closedFontFml: var(--font-ui);
+	--ec-cs-closedFontSize: 12px;
+	--ec-cs-closedLineHt: 1.6;
+	--ec-cs-closedPadBlk: 12px;
+	--ec-cs-openBrdCol: transparent;
+	--ec-cs-openBgCol: transparent;
+	--ec-cs-openBgColCollapsible: transparent;
+}
+
+.custom-md .expressive-code .frame {
+	border-radius: 0;
+	box-shadow: none;
+}
+
+.custom-md .expressive-code pre {
+	border-radius: 0;
+}
+
+/* 普通代码块顶部留出语言名的位置（语言名由 language-badge 插件画在左上角） */
+.custom-md .expressive-code .frame:not(.has-title):not(.is-terminal) pre > code {
+	padding-top: 40px;
+}
+
+/* 行号：灰、窄、无分隔线 */
+.custom-md .expressive-code .ec-line .gutter .ln {
+	color: var(--faint);
+}
+
+/* 带标题的框架：标题栏与代码同色，标题是一行 10px 灰字，没有 tab 与彩色指示条 */
+.custom-md .expressive-code .frame.has-title:not(.is-terminal) .header {
+	padding-inline-start: 0;
+	background: var(--code-bg);
+	border-radius: 0;
+}
+
+.custom-md .expressive-code .frame.has-title:not(.is-terminal) .header::before {
+	border-radius: 0;
+}
+
+.custom-md .expressive-code .frame.has-title:not(.is-terminal) .title {
+	margin: 0;
+	padding: 8px 22px 6px;
+	border: 0;
+	border-radius: 0;
+	background: transparent;
+	color: color-mix(in srgb, var(--code-ink) 62%, var(--code-bg));
+	font: 400 10px/1.6 var(--font-ui);
+	letter-spacing: 0.1em;
+	overflow: visible;
+}
+
+.custom-md .expressive-code .frame.has-title:not(.is-terminal) .title::after {
+	border: 0;
+}
+
+/* 终端框架：去掉彩色色块与阴影，标题栏只留一行小号灰字 */
+.custom-md .expressive-code .frame.is-terminal .header {
+	background: var(--code-bg);
+	border-color: var(--line);
+	border-radius: 0;
+	color: color-mix(in srgb, var(--code-ink) 62%, var(--code-bg));
+	font: 400 10px/1.6 var(--font-ui);
+	letter-spacing: 0.1em;
+}
+
+/* 终端 / 普通框架的 header 也去掉 EC 默认的 1px 计算圆角 */
+.custom-md .expressive-code .frame .header {
+	border-radius: 0;
+}
+
+.custom-md .expressive-code .frame.is-terminal .title {
+	color: color-mix(in srgb, var(--code-ink) 62%, var(--code-bg));
+	font: 400 10px/1.6 var(--font-ui);
+	letter-spacing: 0.1em;
+}
+
+/* 复制按钮：右上角文字，无底色、无圆角；悬停与完成态回到代码墨色 */
+.custom-md .expressive-code .copy-btn {
+	all: initial;
+	position: absolute;
+	top: 6px;
+	right: 12px;
+	z-index: 3;
+	display: grid;
+	place-items: center;
+	min-width: 44px;
+	min-height: 32px;
+	padding: 0;
+	border: 0;
+	border-radius: 0;
+	background: none;
+	color: color-mix(in srgb, var(--code-ink) 62%, var(--code-bg));
+	font: 400 10px/1 var(--font-ui);
+	letter-spacing: 0.08em;
+	text-align: center;
+	cursor: pointer;
+	opacity: 1;
+	transition: color 160ms cubic-bezier(0.4, 0, 0.6, 1);
+}
+
+.custom-md .expressive-code .copy-btn > * {
+	pointer-events: none;
+}
+
+.custom-md .expressive-code .copy-btn .copy-label,
+.custom-md .expressive-code .copy-btn .copy-done {
+	grid-area: 1 / 1;
+}
+
+.custom-md .expressive-code .copy-btn .copy-done {
+	opacity: 0;
+}
+
+.custom-md .expressive-code .copy-btn.success .copy-label {
+	opacity: 0;
+}
+
+.custom-md .expressive-code .copy-btn.success .copy-done {
+	opacity: 1;
+}
+
+.custom-md .expressive-code .copy-btn:hover,
+.custom-md .expressive-code .copy-btn:active,
+.custom-md .expressive-code .copy-btn.success {
+	color: var(--code-ink);
+}
+
+.custom-md .expressive-code .copy-btn:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 2px;
+}
+
+/* 折叠段标题：12px 界面字体、上下 1px 线、无底色、无方框、无阴影 */
+.custom-md .expressive-code .ec-section summary {
+	padding: 0;
+	border: 0;
+	border-block: 1px solid var(--line);
+	border-radius: 0;
+	background: transparent;
+	box-shadow: none;
+	font-weight: 600;
+}
+
+.custom-md .expressive-code .ec-section[open],
+.custom-md .expressive-code .ec-section details[open] + .content-lines {
+	background: transparent;
+	box-shadow: none;
+}

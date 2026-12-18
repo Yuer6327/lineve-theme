@@ -1,0 +1,69 @@
+import type { AstroIntegration } from "@swup/astro";
+
+declare global {
+	interface Window {
+		// type from '@swup/astro' is incorrect
+		swup: AstroIntegration;
+		pagefind: {
+			search: (query: string) => Promise<{
+				results: Array<{
+					data: () => Promise<SearchResult>;
+				}>;
+			}>;
+		};
+		ReadLaterStore?: {
+			getList: () => Array<{slug: string; title: string; url: string; addedAt: number}>;
+			saveList: (list: Array<{slug: string; title: string; url: string; addedAt: number}>) => void;
+			has: (slug: string) => boolean;
+			add: (item: {slug: string; title: string; url: string; addedAt: number}) => void;
+			remove: (slug: string) => void;
+			renderButton: () => void;
+			renderSidebar: () => void;
+			pulseReadLaterCard: () => void;
+		};
+		/** 受限文章解密注入完成后重建 PhotoSwipe（定义于 Layout.astro） */
+		__refreshPostLightbox?: () => void;
+		/** 揭示脚本早于 Layout 模块执行时的待办标记 */
+		__postLightboxRefreshPending?: boolean;
+		/** 受限文章某一层解锁后回调封面门禁（定义于 Layout.astro） */
+		__unlockPostCover?: (kind: "access" | "password") => void;
+		/** 统一登录身份单飞缓存（定义于 AccountPanel.astro；Issues 页复用） */
+		__getIdentity?: () => Promise<{
+			loggedIn?: boolean;
+			username?: string;
+			email?: string;
+			avatar?: string;
+			frame?: "none" | "square" | "round";
+		}>;
+		/** Issues 页内部路由（详情 ↔ 列表，popstate 复用） */
+		__issuesRoute?: () => void;
+		__issuesHooksInstalled?: boolean;
+		__issuesPopstateInstalled?: boolean;
+	}
+}
+
+interface SearchResult {
+	url: string;
+	meta: {
+		title: string;
+	};
+	excerpt: string;
+	content?: string;
+	word_count?: number;
+	filters?: Record<string, unknown>;
+	anchors?: Array<{
+		element: string;
+		id: string;
+		text: string;
+		location: number;
+	}>;
+	weighted_locations?: Array<{
+		weight: number;
+		balanced_score: number;
+		location: number;
+	}>;
+	locations?: number[];
+	raw_content?: string;
+	raw_url?: string;
+	sub_results?: SearchResult[];
+}

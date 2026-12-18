@@ -1,0 +1,445 @@
+/* 《起句》评论外观：纸面、发丝线、无卡片、无圆角、无彩色块。
+   Twikoo 运行时会再插入一段 <style>，排在站点 CSS 之后；这里全部以 #twikoo
+   开头提高特异性取胜，不使用整片 !important。只改视觉，不动 DOM 结构与交互。 */
+
+:root {
+  --tk-text: var(--ink);
+  --tk-input-bg: transparent;
+  --tk-input-border: var(--control-line);
+  --tk-card-bg: var(--paper);
+  --tk-card-border: var(--line);
+  --tk-focus-border: var(--accent);
+}
+
+:root.dark {
+  --tk-text: var(--ink);
+  --tk-input-bg: transparent;
+  --tk-input-border: var(--control-line);
+  --tk-card-bg: var(--paper);
+  --tk-card-border: var(--line);
+  --tk-focus-border: var(--accent);
+}
+
+#twikoo {
+  color: var(--ink);
+  font-family: var(--font-ui);
+}
+
+#twikoo .tk-comments {
+  color: var(--ink);
+}
+
+/* ---------- 输入区 ---------- */
+
+#twikoo .tk-submit {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+
+#twikoo .tk-submit .tk-avatar {
+  display: none;
+}
+
+#twikoo .tk-row {
+  margin: 0;
+}
+
+/* 输入框在正文上方、昵称 / 邮箱 / 网址在下方（demo 顺序） */
+#twikoo .tk-submit .tk-col {
+  display: flex;
+  flex: 1;
+  flex-direction: column-reverse;
+  width: auto;
+  min-width: 0;
+}
+
+#twikoo .tk-input {
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+
+#twikoo .tk-input textarea {
+  display: block;
+  width: 100%;
+  /* Twikoo 用内联样式写死高度，这里用最小高度覆盖为 demo 的 108px */
+  min-height: 108px !important;
+  padding: 14px 0 12px;
+  border: 0;
+  border-bottom: 1px solid var(--control-line);
+  border-radius: 0;
+  background: none;
+  color: var(--ink);
+  font: 400 15px/1.9 var(--font-read);
+  outline: none;
+  resize: none;
+  overflow: hidden;
+}
+
+#twikoo .tk-input textarea:focus {
+  border-bottom-color: var(--accent);
+  box-shadow: 0 1px 0 var(--accent);
+}
+
+#twikoo .el-input__count {
+  color: var(--muted);
+  font-size: 10px;
+  background: none;
+}
+
+#twikoo textarea::placeholder,
+#twikoo input::placeholder {
+  color: var(--placeholder);
+  opacity: 1;
+}
+
+/* 昵称 / 邮箱 / 网址：无方框，只有底部发丝线 */
+#twikoo .tk-meta-input {
+  margin-top: 10px;
+}
+
+#twikoo .tk-meta-input {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 24px;
+}
+
+#twikoo .tk-meta-input .el-input,
+#twikoo .tk-meta-input .el-input__inner,
+#twikoo .tk-meta-input .el-input-group__prepend {
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+/* 每一格（标签 + 输入）共用一条底线，标签只是灰色小字。
+   三个字段要能看出哪里可填：静止即显示 1px --control-line，悬停 --muted，
+   聚焦主色并加粗 1px。 */
+#twikoo .tk-meta-input .el-input {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  min-width: 0;
+  border-bottom: 1px solid var(--control-line);
+}
+
+#twikoo .tk-meta-input .el-input:hover {
+  border-bottom-color: var(--muted);
+}
+
+#twikoo .tk-meta-input .el-input:focus-within {
+  border-bottom-color: var(--accent);
+  box-shadow: 0 1px 0 var(--accent);
+}
+
+#twikoo .tk-meta-input .el-input-group__prepend {
+  display: block;
+  flex: 0 0 auto;
+  width: auto;
+  padding: 0 8px 0 0;
+  color: var(--muted);
+  font: 400 11px/1.7 var(--font-ui);
+  white-space: nowrap;
+}
+
+#twikoo .tk-meta-input .el-input__inner {
+  display: block;
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0;
+  color: var(--ink);
+  font: 400 12px/1.7 var(--font-ui);
+  outline: none;
+}
+
+/* 发布 / 预览 / 取消：下划线文字按钮 */
+#twikoo .tk-row.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0 20px;
+  width: 100%;
+  margin: 4px 0 0;
+  padding: 0;
+}
+
+#twikoo .tk-row.actions .__markdown {
+  display: none;
+}
+
+#twikoo .tk-row.actions .tk-send,
+#twikoo .tk-row.actions .tk-preview,
+#twikoo .tk-row.actions .tk-cancel {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 0 2px;
+  border: 0;
+  border-bottom: 1px solid var(--control-line);
+  border-radius: 0;
+  background: none;
+  color: var(--ink);
+  font: 400 12px/1 var(--font-ui);
+  letter-spacing: 0.06em;
+}
+
+#twikoo .tk-row.actions .tk-send:hover,
+#twikoo .tk-row.actions .tk-preview:hover,
+#twikoo .tk-row.actions .tk-cancel:hover {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+
+#twikoo .tk-row.actions .tk-send:disabled,
+#twikoo .tk-row.actions .tk-preview:disabled,
+#twikoo .tk-row.actions .tk-cancel:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  background: none;
+}
+
+/* ---------- 键盘焦点 ---------- */
+/* Twikoo / Element 的 .el-button:focus、.tk-sort-item:focus 会把 outline 设为 none，
+   特异性高于全站的 :focus-visible 规则。这里按站内文字按钮补回焦点轮廓；只在键盘
+   导航时出现，鼠标点击不显示。输入框仍用底线变主色表示聚焦，不叠加轮廓。 */
+#twikoo .tk-row.actions .tk-send:focus-visible,
+#twikoo .tk-row.actions .tk-preview:focus-visible,
+#twikoo .tk-row.actions .tk-cancel:focus-visible,
+#twikoo .tk-sort-item:focus-visible,
+#twikoo .tk-expand:focus-visible,
+#twikoo .tk-submit-action-icon:focus-visible,
+#twikoo .tk-admin-close:focus-visible,
+#twikoo .tk-login .el-button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+/* ---------- 评论列表 ---------- */
+
+/* 标题由文章页输出「回应」，隐藏 Twikoo 自带标题避免重复 */
+#twikoo .tk-comments-title {
+  display: none;
+}
+
+#twikoo .tk-comments-container {
+  margin-top: 20px;
+}
+
+#twikoo .tk-comments-no {
+  display: block;
+  flex: none;
+  width: 100%;
+  height: auto;
+  min-height: 0;
+  padding: 20px 0;
+  font-size: 11px;
+  color: var(--muted);
+  text-align: left;
+}
+
+/* 「查看更多」与正文列左对齐，不使用 Twikoo 的居中 */
+#twikoo .tk-expand-wrap,
+#twikoo .tk-collapse-wrap {
+  display: block;
+  width: 100%;
+  text-align: left;
+}
+
+#twikoo .tk-footer {
+  margin-top: 12px;
+  font-size: 10px;
+  color: var(--muted);
+}
+
+#twikoo .tk-footer a {
+  color: var(--muted);
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+
+#twikoo .tk-comment {
+  margin: 0;
+  padding: 14px 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: none;
+  animation: none;
+  box-shadow: none;
+}
+
+#twikoo .tk-comment:hover {
+  border-color: var(--line);
+}
+
+#twikoo .tk-comment .tk-avatar {
+  display: block;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background: none;
+  overflow: hidden;
+}
+
+#twikoo .tk-avatar-img,
+#twikoo .tk-avatar img,
+#twikoo .tk-avatar svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+}
+
+#twikoo .tk-nick {
+  font: 600 13px/1.8 var(--font-ui);
+  color: var(--ink);
+}
+
+#twikoo .tk-time {
+  font: 400 11px/1.8 var(--font-ui);
+  color: var(--muted);
+}
+
+#twikoo .tk-content {
+  margin-top: 2px;
+  font: 400 13px/1.8 var(--font-ui);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+#twikoo .tk-content a,
+#twikoo .tk-preview-container a {
+  color: var(--accent);
+  font-weight: 400;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.18em;
+}
+
+#twikoo .tk-content a:hover,
+#twikoo .tk-preview-container a:hover {
+  color: var(--accent-hover);
+}
+
+#twikoo .tk-content .tk-ruser {
+  text-decoration: none;
+}
+
+/* 昵称是墨色，不是链接色 */
+#twikoo .tk-nick,
+#twikoo .tk-content .tk-nick {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+#twikoo .tk-content :not(pre) > code,
+#twikoo .tk-preview-container :not(pre) > code {
+  padding: 0.1em 0.32em;
+  border-radius: 2px;
+  background: var(--inline-code-bg);
+  color: var(--inline-code-ink);
+  font-family: var(--font-mono);
+}
+
+#twikoo .tk-content li::before {
+  color: var(--muted);
+}
+
+#twikoo .tk-content img,
+#twikoo .tk-preview-container img {
+  display: inline;
+  vertical-align: bottom;
+  border-radius: 0;
+}
+
+#twikoo .tk-tag {
+  padding: 0 4px;
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background: none;
+  color: var(--muted);
+  font: 400 10px/1.6 var(--font-ui);
+}
+
+#twikoo .tk-tag-green {
+  background: none;
+  color: var(--muted);
+}
+
+#twikoo .tk-action {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+#twikoo .tk-action:hover {
+  color: var(--accent);
+}
+
+#twikoo .tk-action-icon svg {
+  fill: var(--muted);
+}
+
+/* Twikoo 自带样式把 .tk-action-link / .tk-action-icon 写死成 #409eff，图标 path 的 fill 又是 currentColor，
+   会盖过上面按 svg 设的颜色；让它们继承 .tk-action：静止灰，悬停才用主色 */
+#twikoo .tk-action-link,
+#twikoo .tk-action-icon {
+  color: inherit;
+}
+
+#twikoo .tk-action-count {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+#twikoo .tk-replies {
+  margin-left: 0;
+  padding-left: 16px;
+  border-left: 1px solid var(--line);
+}
+
+#twikoo .tk-replies .tk-comment {
+  padding: 10px 0;
+  border-top: 0;
+  background: none;
+}
+
+#twikoo .tk-expand-wrap .tk-expand,
+#twikoo .tk-collapse-wrap .tk-expand {
+  display: inline-block;
+  width: auto;
+  margin-top: 4px;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 11px;
+  text-align: left;
+  justify-content: flex-start;
+}
+
+#twikoo .tk-expand-wrap .tk-expand:hover,
+#twikoo .tk-collapse-wrap .tk-expand:hover {
+  background: none;
+  color: var(--accent);
+}
+
+/* 加载 / 空状态 / 错误：一行安静的文字，不用骨架卡片 */
+#twikoo .tk-loading,
+#twikoo .tk-empty,
+#twikoo .tk-error {
+  padding: 20px 0;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+#twikoo .tk-error {
+  color: var(--danger);
+}

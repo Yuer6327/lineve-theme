@@ -1,0 +1,63 @@
+/* Swup 页面过渡：退场 130ms 淡出；入场 300ms 淡入 + 5px 上移。
+   Swup 的动画选择器是 [class*="transition-swup-"]（astro.config.mjs 的 animationClass），
+   #swup-container 必须保留 transition-swup-fade 类，否则每次切页都会打印警告。 */
+html.is-changing .transition-swup-fade {
+    transition: opacity 130ms ease-in;
+}
+/* 退场 */
+html.is-animating.is-leaving .transition-swup-fade {
+    opacity: 0;
+}
+/* 入场：新容器已替换、is-rendering 已加 */
+html.is-changing.is-rendering .transition-swup-fade {
+    transition: opacity 300ms cubic-bezier(.22, .61, .36, 1),
+                transform 300ms cubic-bezier(.22, .61, .36, 1);
+}
+html.is-animating.is-rendering .transition-swup-fade {
+    opacity: 0;
+    transform: translateY(5px);
+}
+/* 慢网等待反馈：新页面取回前旧内容保持可见，仅轻微变暗（须在 is-animating 之前，淡出时后者生效） */
+html.swup-waiting .transition-swup-fade {
+    opacity: 0.55;
+    transition: opacity 400ms;
+}
+
+#swup-container {
+    outline: none;
+}
+
+/* Banner 入场：纯 CSS 随解析即播，不等 JS；只做缩放回落，不得用 opacity 门控——
+   实测（PSI 4ovqttvrlj）opacity 从 0 起的动画会让 banner 失去 LCP 候选资格，
+   LCP 退化成懒加载的列表封面图，桌面分 93→89 */
+@keyframes banner-in {
+    0% { transform: scale(1.05); }
+    100% { transform: scale(1); }
+}
+.banner-in {
+    animation: 300ms cubic-bezier(0.16, 1, 0.3, 1) banner-in both;
+}
+@media (prefers-reduced-motion: reduce) {
+    .banner-in { animation: none; }
+}
+
+/* Board message slide-in animation */
+@keyframes msg-slide-in {
+    0% { transform: translateY(0.75rem); opacity: 0; }
+    100% { transform: translateY(0); opacity: 1; }
+}
+.msg-enter { animation: 300ms msg-slide-in cubic-bezier(0.16, 1, 0.3, 1); }
+
+/* reduced-motion：用 1ms 而不是 none —— Swup 在 animation:out:await / animation:in:await
+   里检查选择器匹配到的元素有没有过渡时长，没有就每次切页打印
+   "[swup] No CSS animation duration defined…" 警告；1ms 肉眼不可见，又能让状态机走完。 */
+@media (prefers-reduced-motion: reduce) {
+    html .transition-swup-fade {
+        transition: opacity 1ms linear !important;
+        transform: none !important;
+    }
+    html.is-animating.is-leaving .transition-swup-fade,
+    html.is-animating.is-rendering .transition-swup-fade {
+        opacity: 1 !important;
+    }
+}

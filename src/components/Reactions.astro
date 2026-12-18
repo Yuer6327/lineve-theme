@@ -1,0 +1,36 @@
+---
+interface Props {
+    slug: string;
+}
+const { slug } = Astro.props;
+---
+
+<div id="post-reactions" class="post-reactions" data-post-slug={slug} data-initialized="false">
+    <p class="reactions-label">读到这里，想说点什么？</p>
+    <div class="reactions-container">
+        <button class="reaction-btn" data-emoji="👍" disabled>
+            <span class="reaction-emoji" aria-hidden="true">👍</span>
+            <span class="reaction-count">·</span>
+        </button>
+        <button class="reaction-btn" data-emoji="❤️" disabled>
+            <span class="reaction-emoji" aria-hidden="true">❤️</span>
+            <span class="reaction-count">·</span>
+        </button>
+        <button class="reaction-btn" data-emoji="😮" disabled>
+            <span class="reaction-emoji" aria-hidden="true">😮</span>
+            <span class="reaction-count">·</span>
+        </button>
+        <button class="reaction-btn" data-emoji="🎉" disabled>
+            <span class="reaction-emoji" aria-hidden="true">🎉</span>
+            <span class="reaction-count">·</span>
+        </button>
+        <button class="reaction-btn" data-emoji="🤔" disabled>
+            <span class="reaction-emoji" aria-hidden="true">🤔</span>
+            <span class="reaction-count">·</span>
+        </button>
+        <button class="reaction-btn" data-emoji="👀" disabled>
+            <span class="reaction-emoji" aria-hidden="true">👀</span>
+            <span class="reaction-count">·</span>
+        </button>
+    </div>
+</div>

@@ -1,0 +1,76 @@
+---
+import ImageWrapper from "./ImageWrapper.astro";
+
+interface Props {
+	name: string;
+	description: string;
+	url?: string;
+	github?: string;
+	image?: string;
+	pinned?: boolean;
+	post?: string;
+	published?: Date;
+	class?: string;
+	style?: string;
+}
+
+const { name, description, url, github, image, pinned = false, post, published, style } = Astro.props;
+const className = Astro.props.class;
+const primary = url || github || "#";
+const hasImage = Boolean(image);
+
+// 行尾的域名与年份：没有链接就不显示域名
+let host = "";
+if (primary !== "#") {
+	try {
+		host = new URL(primary).hostname.replace(/^www\./, "");
+	} catch {
+		host = "";
+	}
+}
+const year = published ? String(published.getFullYear()) : "";
+---
+
+<article class:list={["project-card", className]} style={style}>
+	{hasImage && image ? (
+		<a
+			href={primary}
+			target="_blank"
+			rel="noopener noreferrer"
+			tabindex="-1"
+			aria-hidden="true"
+			class="project-thumb"
+		>
+			<ImageWrapper src={image} alt="" />
+		</a>
+	) : null}
+
+	<div class="project-body">
+		<h3 class="project-name">
+			<a href={primary} target="_blank" rel="noopener noreferrer">
+				{name}
+			</a>
+			{pinned && <span class="project-pin">置顶</span>}
+		</h3>
+		<p class="project-desc">{description}</p>
+		{(host || year) && (
+			<div class="project-meta">
+				{host && <span>{host}</span>}
+				{year && <span>{year}</span>}
+			</div>
+		)}
+		<div class="project-links">
+			{post && <a href={post}>文章 →</a>}
+			{github && (
+				<a href={github} target="_blank" rel="noopener noreferrer">
+					GitHub ↗
+				</a>
+			)}
+			{url && (
+				<a href={url} target="_blank" rel="noopener noreferrer">
+					访问 ↗
+				</a>
+			)}
+		</div>
+	</div>
+</article>

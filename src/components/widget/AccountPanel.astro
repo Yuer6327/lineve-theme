@@ -1,0 +1,106 @@
+---
+import I18nKey from "../../i18n/i18nKey";
+import { i18n } from "../../i18n/translation";
+import WidgetLayout from "./WidgetLayout.astro";
+
+// 统一认证平台域名（与 AccessGate / functions 侧同一来源，见 astro.config.mjs vite.define）
+const AUTH_ORIGIN = import.meta.env.PUBLIC_AUTH_ORIGIN as string;
+---
+
+<WidgetLayout name={i18n(I18nKey.account)} id="account-panel">
+    {/* 未登录：SSR 默认态。next 不能在构建期写死 —— 侧栏在 Swup 容器之外、跨页持久，
+        由脚本在点击时按当前路径生成 */}
+    {/* 未确认身份前不写「未登录」：已登录用户在身份请求返回前不该看到错误断言。
+        登录链接保留 —— 无 JS 时功能不变，JS 下确认未登录后它也是唯一入口 */}
+    <a id="account-login" href={`${AUTH_ORIGIN}/login`} class="side-text">
+        <span class="side-link">登录 →</span>
+    </a>
+    {/* 已登录：脚本拉取身份后填充显示；邮箱没绑就不渲染这一行 */}
+    <a id="account-profile" href={`${AUTH_ORIGIN}/account`} class="hidden side-account">
+        <span id="account-avatar" class="side-account-avatar"></span>
+        <span class="side-account-text">
+            <span id="account-name" class="side-account-name"></span>
+            <span id="account-email" class="hidden side-account-email"></span>
+        </span>
+    </a>
+</WidgetLayout>
+
+<script>
+// 侧栏账户面板：整页加载时拉取一次统一登录身份。侧栏在 Swup 容器之外、换页不重建，
+// 状态天然持久，无需监听 page:view。请求挂在 window.__getIdentity 单飞缓存上，
+// Layout.astro 的评论预填（applyIdentity）复用同一次请求，全页只打一次 /api/comment-identity。
+// PUBLIC_AUTH_ORIGIN 经 astro.config.mjs vite.define 静态注入（构建期常量）。
+const AUTH_ORIGIN = import.meta.env.PUBLIC_AUTH_ORIGIN as string;
+const loginLink = document.getElementById("account-login");
+const profileRow = document.getElementById("account-profile");
+
+// window 级单次守卫：本脚本是内联 module，SwupScriptsPlugin 每次切页都会克隆重执行
+// （侧栏在 Swup 容器外、DOM 常驻）。不守卫的后果：登录链接监听器与头像 <img> 随切页
+// 累积、身份请求每切页重发（2026-11 审查 R3-A）。__getIdentity 在守卫内只定义一次，
+// Layout 的评论预填（applyIdentity）复用同一次请求。
+if (!(window as any).__accountPanelInit) {
+	(window as any).__accountPanelInit = true;
+
+	if (loginLink) {
+	loginLink.addEventListener("click", (e) => {
+		e.preventDefault();
+		window.location.href =
+			AUTH_ORIGIN + "/login?next=" + encodeURIComponent(location.pathname + location.search);
+	});
+}
+
+interface Identity {
+	loggedIn?: boolean;
+	username?: string;
+	email?: string;
+	avatar?: string;
+	frame?: "none" | "square" | "round";
+}
+
+(window as any).__getIdentity ||= (): Promise<Identity> =>
+	fetch("/api/comment-identity", { headers: { "cache-control": "no-cache" } })
+		.then((r) => r.json())
+		.catch(() => ({ loggedIn: false }));
+
+(window as any).__getIdentity().then((identity: Identity) => {
+	if (!identity?.loggedIn || !profileRow) return;
+
+	const name = identity.username || "用户";
+	document.getElementById("account-name")!.textContent = name;
+
+	const emailEl = document.getElementById("account-email");
+	if (emailEl && identity.email) {
+		emailEl.textContent = identity.email;
+		emailEl.classList.remove("hidden");
+	}
+
+	// 头像：统一头像地址（上传 → 外链 → WeAvatar 由 auth 侧处理）；
+	// 全都没有时 /avatar/{id} 404，回退首字母占位。新设计里头像框固定为方形，
+	// 由 shell.css 的 .side-account-avatar 提供纸面底色与边框，不再跟随 auth 的圆角设置。
+	const box = document.getElementById("account-avatar");
+	if (box) {
+		const ch = (name[0] || "客").toUpperCase();
+		const fallback = () => {
+			box.textContent = "";
+			const span = document.createElement("span");
+			span.className = "side-account-initial";
+			span.textContent = ch;
+			box.appendChild(span);
+		};
+		if (identity.avatar) {
+			const img = document.createElement("img");
+			img.src = identity.avatar;
+			img.alt = "";
+			img.className = "side-account-img";
+			img.onerror = fallback;
+			box.appendChild(img);
+		} else {
+			fallback();
+		}
+	}
+
+	loginLink?.classList.add("hidden");
+	profileRow.classList.remove("hidden");
+	});
+}
+</script>

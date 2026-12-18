@@ -1,0 +1,153 @@
+---
+import { render } from "astro:content";
+import type { CollectionEntry } from "astro:content";
+import path from "node:path";
+import { Icon } from "astro-icon/components";
+import I18nKey from "../i18n/i18nKey";
+import { i18n } from "../i18n/translation";
+import { getDir } from "../utils/url-utils";
+import ImageWrapper from "./misc/ImageWrapper.astro";
+import PostMetadata from "./PostMeta.astro";
+
+interface Props {
+	class?: string;
+	entry: CollectionEntry<"posts">;
+	/** 文章 slug，受限文章的封面门禁要用它向 /api/post-access 换取阅读权限 */
+	slug: string;
+	title: string;
+	url: string;
+	published: Date;
+	updated?: Date;
+	tags: string[];
+	category: string | null;
+	aiRating?: number;
+	image: string;
+	description: string;
+	draft: boolean;
+	style: string;
+}
+const {
+	entry,
+	slug,
+	title,
+	url,
+	published,
+	updated,
+	tags,
+	category,
+	aiRating = 0,
+	image,
+	description,
+	style,
+} = Astro.props;
+const className = Astro.props.class;
+
+const hasCover = image !== undefined && image !== null && image !== "";
+
+const coverWidth = "28%";
+
+/**
+ * 加密文章的封面门禁：`password` 或 `access`（仅登录 / 指定用户）文章，
+ * 未满足阅读条件的访客在首页列表中不展示封面图。
+ *
+ * 首页是纯静态构建，构建期无法知道访客身份，因此卡片先输出「受保护」标记，
+ * 封面按无封面样式隐藏、右侧换成纯箭头按钮；PostPage 的客户端脚本校验通过后
+ * 给卡片加 `.card--unlocked`，封面与带封面布局才出现。
+ * 注意：这里只判断「是否受保护」，不 import @utils/post-access ——
+ * 那个模块在顶层会清空 public/vault，被列表页提前加载会删掉已生成的密文。
+ */
+const passwordGated = Boolean(entry.data.password?.trim());
+const accessValue = entry.data.access;
+const accessGated =
+	accessValue === "login" ||
+	(Array.isArray(accessValue) && accessValue.length > 0);
+const protectedKind = passwordGated ? "password" : accessGated ? "access" : "";
+// 没有封面的文章无需处理（隐藏也无从藏起）
+const coverGated = hasCover && protectedKind !== "";
+
+const { remarkPluginFrontmatter } = await render(entry);
+---
+<div class:list={["card-base flex flex-col-reverse md:flex-col w-full rounded-[var(--radius-large)] overflow-hidden relative border-[var(--tk-card-border)] hover:border-[var(--tk-focus-border)] transition-all duration-300", {"card--cover-gated": coverGated}, className]}
+     data-cover-gated={coverGated ? protectedKind : undefined}
+     data-cover-slug={coverGated ? slug : undefined}
+     data-cover-url={coverGated ? url : undefined}
+     style={style}>
+    <div class:list={["pl-6 md:pl-9 pr-6 md:pr-2 pt-6 md:pt-7 pb-6 relative", {"w-full md:w-[calc(100%_-_52px_-_12px)]": !hasCover, "post-body w-full md:w-[calc(100%_-_var(--coverWidth)_-_12px)]": hasCover}]}>
+        <div class="flex items-start gap-2">
+            {entry.data.pinned && (
+                <span class="shrink-0 h-[2.25rem] inline-flex items-center text-[var(--primary)] opacity-90" title="置顶" role="img" aria-label="置顶">
+                    <Icon name="material-symbols:keep" class="text-[1.05rem] -rotate-45" />
+                </span>
+            )}
+            <a href={url}
+               class="transition group flex-1 min-w-0 block font-bold mb-3 text-3xl text-90 tracking-tight
+            hover:text-[var(--primary)] dark:hover:text-[var(--primary)]
+            active:text-[var(--title-active)] dark:active:text-[var(--title-active)]
+            before:w-[3px] before:h-5 before:rounded-full before:opacity-80 before:bg-[var(--primary)]
+            before:absolute before:top-[35px] before:left-[18px] before:hidden md:before:block
+            ">
+                {title}
+                <Icon class="inline text-[2rem] text-[var(--primary)] md:hidden translate-y-0.5 absolute" name="material-symbols:chevron-right-rounded" ></Icon>
+                <Icon class="text-[var(--primary)] text-[2rem] transition hidden md:inline absolute translate-y-0.5 opacity-0 group-hover:opacity-100 -translate-x-1 group-hover:translate-x-0" name="material-symbols:chevron-right-rounded"></Icon>
+            </a>
+        </div>
+
+        <!-- metadata -->
+        <PostMetadata published={published} updated={updated} tags={tags} category={category} aiRating={aiRating} hideTagsForMobile={true} hideUpdateDate={true} class="mb-4"></PostMetadata>
+
+        <!-- description -->
+        <div class:list={["transition text-75 mb-3.5 pr-4", {"line-clamp-2 md:line-clamp-1": !description}]}>
+            { description || remarkPluginFrontmatter.excerpt }
+        </div>
+
+        <!-- word count and read time  -->
+        <div class="text-[0.8125rem] text-black/30 dark:text-white/30 flex gap-4 transition">
+            <div>
+                {remarkPluginFrontmatter.words} {" " + i18n(remarkPluginFrontmatter.words === 1 ? I18nKey.wordCount : I18nKey.wordsCount)}
+            </div>
+            <div>|</div>
+            <div>
+                {remarkPluginFrontmatter.minutes} {" " + i18n(remarkPluginFrontmatter.minutes === 1 ? I18nKey.minuteCount : I18nKey.minutesCount)}
+            </div>
+            <div>|</div>
+            <div class="flex items-center gap-1">
+                <Icon name="material-symbols:visibility" class="text-[1.05em] -mt-px" />
+                <span class="view-count" data-view-path={url}><span class="curve-loader curve-loader--inline" data-curve-loader aria-hidden="true"></span></span>
+            </div>
+        </div>
+
+    </div>
+
+    {hasCover && <a href={url} aria-label={title}
+                    class:list={["post-cover group",
+                        "max-h-[20vh] md:max-h-none mx-4 mt-4 -mb-2 md:mb-0 md:mx-0 md:mt-0",
+                        "md:w-[var(--coverWidth)] relative md:absolute md:top-3 md:bottom-3 md:right-3 rounded-xl overflow-hidden active:scale-95"
+                    ]} >
+        <div class="absolute pointer-events-none z-10 w-full h-full group-hover:bg-black/30 group-active:bg-black/50 transition"></div>
+        <div class="absolute pointer-events-none z-20 w-full h-full flex items-center justify-center ">
+            <Icon name="material-symbols:chevron-right-rounded"
+                  class="transition opacity-0 group-hover:opacity-100 scale-50 group-hover:scale-100 text-white text-5xl">
+            </Icon>
+        </div>
+        <ImageWrapper src={image} basePath={path.join("content/posts/", getDir(entry.id))} alt="Cover Image of the Post"
+                  class="w-full h-full" optimizeWidth={[400, 800]} sizes="(max-width: 767px) 92vw, 22vw">
+        </ImageWrapper>
+    </a>}
+
+    {(!hasCover || coverGated) &&
+        <a href={url} aria-label={title} class="post-enter-btn btn-regular w-[3.25rem]
+         absolute right-3 top-3 bottom-3 rounded-xl bg-[var(--enter-btn-bg)]
+         hover:bg-[var(--enter-btn-bg-hover)] active:bg-[var(--enter-btn-bg-active)] active:scale-95
+        ">
+            <Icon name="material-symbols:chevron-right-rounded"
+                  class="transition text-[var(--primary)] text-4xl mx-auto">
+            </Icon>
+        </a>
+    }
+</div>
+<div class="transition border-t border-dashed mx-6 border-black/[0.06] dark:border-white/[0.08] last:border-t-0 md:hidden"></div>
+
+<style define:vars={{coverWidth}}>
+/* 门禁的显隐规则在 src/styles/main.css（全局）：scoped 样式内联在页面 head，
+   swup 切页时不会带入，只有全局样式表能在首页被 swup 换入后仍然生效。 */
+</style>

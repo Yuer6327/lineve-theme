@@ -1,0 +1,29 @@
+---
+import { profileConfig } from "../../config";
+import { url } from "../../utils/url-utils";
+import ImageWrapper from "../misc/ImageWrapper.astro";
+
+const config = profileConfig;
+---
+<section class="side-section side-profile">
+	<a class="side-avatar-link" href={url("/about/")} aria-label={`关于 ${config.name}`}>
+		<!-- optimizeWidth 需覆盖显示宽度（72px）：72/144 两档足够 1x / 2x -->
+		<ImageWrapper
+			src={config.avatar || ""}
+			alt={`${config.name} 的头像`}
+			class="side-avatar"
+			width={72}
+			height={72}
+			optimizeWidth={[72, 144]}
+		></ImageWrapper>
+	</a>
+	<div class="side-name">{config.name}</div>
+	<div class="side-bio">{config.bio}</div>
+	{config.links.length > 0 && (
+		<div class="side-links">
+			{config.links.map((item) => (
+				<a rel="me" href={item.url} target="_blank">{item.name}</a>
+			))}
+		</div>
+	)}
+</section>

@@ -1,0 +1,495 @@
+/* 正文扩展元素：提示块、GitHub 卡片、Mermaid。
+   与 markdown.css 一起归 T 包；全部普通 CSS（Stylus 兼容语法），不用 @apply。 */
+
+/* ---------- 提示块：无底色、无图标，只有左侧 2px 语义竖线 ---------- */
+
+.custom-md blockquote.admonition {
+	--adm: var(--control-line);
+	margin: 36px 0;
+	padding: 2px 0 2px 20px;
+	border-left: 2px solid var(--adm);
+	background: none;
+	color: var(--ink);
+	font-size: 15px;
+	font-style: normal;
+	line-height: 1.9;
+}
+
+.custom-md blockquote.admonition.bdm-tip {
+	--adm: var(--accent);
+}
+
+.custom-md blockquote.admonition.bdm-important {
+	--adm: var(--ink);
+}
+
+.custom-md blockquote.admonition.bdm-warning {
+	--adm: var(--ink);
+}
+
+.custom-md blockquote.admonition.bdm-caution {
+	--adm: var(--danger);
+}
+
+.custom-md blockquote.admonition .bdm-title {
+	display: block;
+	margin-bottom: 6px;
+	color: var(--ink);
+	font: 600 11px/1.6 var(--font-ui);
+	letter-spacing: 0.08em;
+}
+
+/* 加载态描述也换成一句中文；失败态的规则在下方，会覆盖它 */
+.custom-md a.card-github.fetch-waiting .gc-description {
+	font-size: 0;
+}
+
+.custom-md a.card-github.fetch-waiting .gc-description::before {
+	content: "正在取仓库信息…";
+	color: var(--muted);
+	font: 400 12px/1.8 var(--font-ui);
+}
+
+.custom-md blockquote.admonition p {
+	margin-bottom: 0;
+}
+
+/* ---------- GitHub 卡片：发丝线 + 文字，没有卡片感 ---------- */
+
+.custom-md a.card-github {
+	display: block;
+	margin: 36px 0;
+	padding: 18px 0;
+	border-top: 1px solid var(--line);
+	border-bottom: 1px solid var(--line);
+	border-radius: 0;
+	background: none;
+	color: var(--ink);
+	text-decoration: none;
+	box-shadow: none;
+	transition: none;
+}
+
+.custom-md a.card-github:hover,
+.custom-md a.card-github:active {
+	background: none;
+	transform: none;
+}
+
+.custom-md a.card-github .gc-titlebar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 16px;
+	margin-bottom: 8px;
+	color: var(--ink);
+	font-size: 14px;
+	font-weight: 400;
+	line-height: 1.6;
+}
+
+.custom-md a.card-github .gc-titlebar-left {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+}
+
+.custom-md a.card-github .gc-owner {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+	color: var(--muted);
+	font-weight: 400;
+}
+
+.custom-md a.card-github .gc-avatar {
+	position: relative;
+	width: 1.25rem;
+	height: 1.25rem;
+	margin: 0;
+	border: 1px solid var(--line);
+	border-radius: 0;
+	background-color: var(--line);
+	background-size: cover;
+	overflow: hidden;
+}
+
+/* 占位灰底 → 头像：150ms 透明度渐显（加载完成前保持占位底色） */
+.custom-md a.card-github .gc-avatar::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	background-color: var(--line);
+	opacity: 1;
+	pointer-events: none;
+	transition: opacity 150ms ease;
+}
+
+.custom-md a.card-github .gc-avatar[data-avatar-loaded]::after {
+	opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.custom-md a.card-github .gc-avatar::after {
+		transition: none;
+	}
+}
+
+.custom-md a.card-github .gc-divider {
+	color: var(--muted);
+}
+
+.custom-md a.card-github .gc-repo {
+	min-width: 0;
+	color: var(--ink);
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}
+
+.custom-md a.card-github:hover .gc-repo {
+	color: var(--accent);
+}
+
+.custom-md a.card-github .github-logo {
+	display: none;
+}
+
+.custom-md a.card-github .gc-description {
+	min-height: 1.8em;
+	margin-bottom: 8px;
+	color: var(--muted);
+	font: 400 13px/1.8 var(--font-ui);
+	font-weight: 400;
+	overflow-wrap: anywhere;
+}
+
+.custom-md a.card-github .gc-infobar {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px 20px;
+	width: auto;
+	min-height: 1.6em;
+	color: var(--muted);
+	font-size: 11px;
+	line-height: 1.6;
+}
+
+.custom-md a.card-github .gc-language {
+	display: none;
+}
+
+.custom-md a.card-github .gc-stars,
+.custom-md a.card-github .gc-forks,
+.custom-md a.card-github .gc-license {
+	display: inline-flex;
+	align-items: center;
+	color: var(--muted);
+	font-size: 11px;
+	font-weight: 400;
+	opacity: 1;
+}
+
+.custom-md a.card-github .gc-stars::before,
+.custom-md a.card-github .gc-forks::before,
+.custom-md a.card-github .gc-license::before {
+	content: " ";
+	display: inline-block;
+	width: 1.2em;
+	height: 1.2em;
+	margin-right: 0.35rem;
+	background-color: var(--muted);
+	overflow: visible;
+	mask-size: contain;
+	mask-position: center;
+	mask-repeat: no-repeat;
+	-webkit-mask-size: contain;
+	-webkit-mask-position: center;
+	-webkit-mask-repeat: no-repeat;
+}
+
+.custom-md a.card-github .gc-stars::before {
+	mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' aria-hidden='true' height='16' viewBox='0 0 16 16' version='1.1' width='16'%3E%3Cpath d='M8 .25a.75.75 0 0 1 .673.418l1.882 3.815 4.21.612a.75.75 0 0 1 .416 1.279l-3.046 2.97.719 4.192a.751.751 0 0 1-1.088.791L8 12.347l-3.766 1.98a.75.75 0 0 1-1.088-.79l.72-4.194L.818 6.374a.75.75 0 0 1 .416-1.28l4.21-.611L7.327.668A.75.75 0 0 1 8 .25Zm0 2.445L6.615 5.5a.75.75 0 0 1-.564.41l-3.097.45 2.24 2.184a.75.75 0 0 1 .216.664l-.528 3.084 2.769-1.456a.75.75 0 0 1 .698 0l2.77 1.456-.53-3.084a.75.75 0 0 1 .216-.664l2.24-2.183-3.096-.45a.75.75 0 0 1-.564-.41L8 2.694Z'%3E%3C/path%3E%3C/svg%3E");
+	-webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' aria-hidden='true' height='16' viewBox='0 0 16 16' version='1.1' width='16'%3E%3Cpath d='M8 .25a.75.75 0 0 1 .673.418l1.882 3.815 4.21.612a.75.75 0 0 1 .416 1.279l-3.046 2.97.719 4.192a.751.751 0 0 1-1.088.791L8 12.347l-3.766 1.98a.75.75 0 0 1-1.088-.79l.72-4.194L.818 6.374a.75.75 0 0 1 .416-1.28l4.21-.611L7.327.668A.75.75 0 0 1 8 .25Zm0 2.445L6.615 5.5a.75.75 0 0 1-.564.41l-3.097.45 2.24 2.184a.75.75 0 0 1 .216.664l-.528 3.084 2.769-1.456a.75.75 0 0 1 .698 0l2.77 1.456-.53-3.084a.75.75 0 0 1 .216-.664l2.24-2.183-3.096-.45a.75.75 0 0 1-.564-.41L8 2.694Z'%3E%3C/path%3E%3C/svg%3E");
+}
+
+.custom-md a.card-github .gc-forks::before {
+	mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' aria-hidden='true' height='16' viewBox='0 0 16 16' version='1.1' width='16'%3E%3Cpath d='M5 5.372v.878c0 .414.336.75.75.75h4.5a.75.75 0 0 0 .75-.75v-.878a2.25 2.25 0 1 1 1.5 0v.878a2.25 2.25 0 0 1-2.25 2.25h-1.5v2.128a2.251 2.251 0 1 1-1.5 0V8.5h-1.5A2.25 2.25 0 0 1 3.5 6.25v-.878a2.25 2.25 0 1 1 1.5 0ZM5 3.25a.75.75 0 1 0-1.5 0 .75.75 0 0 0 1.5 0Zm6.75.75a.75.75 0 1 0 0-1.5.75.75 0 0 0 0 1.5Zm-3 8.75a.75.75 0 1 0-1.5 0 .75.75 0 0 0 1.5 0Z'%3E%3C/path%3E%3C/svg%3E");
+	-webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' aria-hidden='true' height='16' viewBox='0 0 16 16' version='1.1' width='16'%3E%3Cpath d='M5 5.372v.878c0 .414.336.75.75.75h4.5a.75.75 0 0 0 .75-.75v-.878a2.25 2.25 0 1 1 1.5 0v.878a2.25 2.25 0 0 1-2.25 2.25h-1.5v2.128a2.251 2.251 0 1 1-1.5 0V8.5h-1.5A2.25 2.25 0 0 1 3.5 6.25v-.878a2.25 2.25 0 1 1 1.5 0ZM5 3.25a.75.75 0 1 0-1.5 0 .75.75 0 0 0 1.5 0Zm6.75.75a.75.75 0 1 0 0-1.5.75.75 0 0 0 0 1.5Zm-3 8.75a.75.75 0 1 0-1.5 0 .75.75 0 0 0 1.5 0Z'%3E%3C/path%3E%3C/svg%3E");
+}
+
+.custom-md a.card-github .gc-license::before {
+	mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' aria-hidden='true' height='16' viewBox='0 0 16 16' version='1.1' width='16'%3E%3Cpath d='M8.75.75V2h.985c.304 0 .603.08.867.231l1.29.736c.038.022.08.033.124.033h2.234a.75.75 0 0 1 0 1.5h-.427l2.111 4.692a.75.75 0 0 1-.154.838l-.53-.53.529.531-.001.002-.002.002-.006.006-.006.005-.01.01-.045.04c-.21.176-.441.327-.686.45C14.556 10.78 13.88 11 13 11a4.498 4.498 0 0 1-2.023-.454 3.544 3.544 0 0 1-.686-.45l-.045-.04-.016-.015-.006-.006-.004-.004v-.001a.75.75 0 0 1-.154-.838L12.178 4.5h-.162c-.305 0-.604-.079-.868-.231l-1.29-.736a.245.245 0 0 0-.124-.033H8.75V13h2.5a.75.75 0 0 1 0 1.5h-6.5a.75.75 0 0 1 0-1.5h2.5V3.5h-.984a.245.245 0 0 0-.124.033l-1.289.737c-.265.15-.564.23-.869.23h-.162l2.112 4.692a.75.75 0 0 1-.154.838l-.53-.53.529.531-.001.002-.002.002-.006.006-.016.015-.045.04c-.21.176-.441.327-.686.45C4.556 10.78 3.88 11 3 11a4.498 4.498 0 0 1-2.023-.454 3.544 3.544 0 0 1-.686-.45l-.045-.04-.016-.015-.006-.006-.004-.004v-.001a.75.75 0 0 1-.154-.838L2.178 4.5H1.75a.75.75 0 0 1 0-1.5h2.234a.249.249 0 0 0 .125-.033l1.288-.737c.265-.15.564-.23.869-.23h.984V.75a.75.75 0 0 1 1.5 0Zm2.945 8.477c.285.135.718.273 1.305.273s1.02-.138 1.305-.273L13 6.327Zm-10 0c.285.135.718.273 1.305.273s1.02-.138 1.305-.273L3 6.327Z'%3E%3C/path%3E%3C/svg%3E");
+	-webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' aria-hidden='true' height='16' viewBox='0 0 16 16' version='1.1' width='16'%3E%3Cpath d='M8.75.75V2h.985c.304 0 .603.08.867.231l1.29.736c.038.022.08.033.124.033h2.234a.75.75 0 0 1 0 1.5h-.427l2.111 4.692a.75.75 0 0 1-.154.838l-.53-.53.529.531-.001.002-.002.002-.006.006-.006.005-.01.01-.045.04c-.21.176-.441.327-.686.45C14.556 10.78 13.88 11 13 11a4.498 4.498 0 0 1-2.023-.454 3.544 3.544 0 0 1-.686-.45l-.045-.04-.016-.015-.006-.006-.004-.004v-.001a.75.75 0 0 1-.154-.838L12.178 4.5h-.162c-.305 0-.604-.079-.868-.231l-1.29-.736a.245.245 0 0 0-.124-.033H8.75V13h2.5a.75.75 0 0 1 0 1.5h-6.5a.75.75 0 0 1 0-1.5h2.5V3.5h-.984a.245.245 0 0 0-.124.033l-1.289.737c-.265.15-.564.23-.869.23h-.162l2.112 4.692a.75.75 0 0 1-.154.838l-.53-.53.529.531-.001.002-.002.002-.006.006-.016.015-.045.04c-.21.176-.441.327-.686.45C4.556 10.78 3.88 11 3 11a4.498 4.498 0 0 1-2.023-.454 3.544 3.544 0 0 1-.686-.45l-.045-.04-.016-.015-.006-.006-.004-.004v-.001a.75.75 0 0 1-.154-.838L2.178 4.5H1.75a.75.75 0 0 1 0-1.5h2.234a.249.249 0 0 0 .125-.033l1.288-.737c.265-.15.564-.23.869-.23h.984V.75a.75.75 0 0 1 1.5 0Zm2.945 8.477c.285.135.718.273 1.305.273s1.02-.138 1.305-.273L13 6.327Zm-10 0c.285.135.718.273 1.305.273s1.02-.138 1.305-.273L3 6.327Z'%3E%3C/path%3E%3C/svg%3E");
+}
+
+.custom-md a.card-github:hover .gc-stars,
+.custom-md a.card-github:hover .gc-forks,
+.custom-md a.card-github:hover .gc-license,
+.custom-md a.card-github:hover .gc-description {
+	color: var(--muted);
+}
+
+/* 加载中：不发灰块、不闪烁，只保留文字与占位高度；失败态同样安静 */
+.custom-md a.card-github.fetch-waiting {
+	pointer-events: none;
+	opacity: 1;
+}
+
+.custom-md a.card-github.fetch-waiting .gc-infobar {
+	visibility: hidden;
+}
+
+.custom-md a.card-github.fetch-error {
+	pointer-events: auto;
+	opacity: 1;
+}
+
+.custom-md a.card-github.fetch-error .gc-infobar {
+	visibility: hidden;
+}
+
+.custom-md a.card-github.fetch-error .gc-description {
+	font-size: 0;
+}
+
+.custom-md a.card-github.fetch-error .gc-description::before {
+	content: "暂时取不到仓库信息";
+	color: var(--muted);
+	font: 400 12px/1.8 var(--font-ui);
+}
+
+/* ---------- Mermaid：纸色容器、1px 线、0 圆角；图内用交替灰阶 ---------- */
+
+.custom-md div.mermaid {
+	/* 两级灰阶（与 mermaid-render.js 的 base themeVariables 一致）：
+	   浅色 A=#222、B=#707070，文字纸色 / 白色；深色 A=#e6、B=#7e，文字近黑。
+	   相邻块 ≥3:1，块对纸面 ≥3:1，块内文字 ≥4.5:1。 */
+	--md-block-a: var(--ink);
+	--md-block-b: #707070;
+	--md-on-a: var(--paper);
+	--md-on-b: #fff;
+
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	margin: 0;
+	padding: 16px;
+	border: 1px solid var(--line);
+	border-radius: 0;
+	background: var(--paper);
+	overflow-x: auto;
+}
+
+.custom-md div.mermaid.mermaid-rendered {
+	padding: 16px;
+	background: var(--paper);
+}
+
+/* 深色下 B 提到 #7e，块内近黑字仍有 4.5:1 以上，不必再用白字。 */
+:root.dark .custom-md div.mermaid {
+	--md-block-b: #7e7e7e;
+	--md-on-a: #0e0e0e;
+	--md-on-b: #0e0e0e;
+}
+
+.custom-md div.mermaid svg {
+	max-width: 100%;
+	height: auto;
+}
+
+/* ---- 饼图：扇区与图例按同一奇偶交替，百分比文字随底色 ---- */
+.custom-md div.mermaid svg[aria-roledescription="pie"] .pieCircle {
+	opacity: 1 !important;
+	stroke: var(--paper) !important;
+	stroke-width: 2px !important;
+}
+
+.custom-md div.mermaid svg[aria-roledescription="pie"] .pieCircle:nth-of-type(odd) {
+	fill: var(--md-block-a) !important;
+}
+
+.custom-md div.mermaid svg[aria-roledescription="pie"] .pieCircle:nth-of-type(even) {
+	fill: var(--md-block-b) !important;
+}
+
+.custom-md div.mermaid svg[aria-roledescription="pie"] .pieOuterCircle {
+	fill: none !important;
+	stroke: var(--control-line) !important;
+}
+
+.custom-md div.mermaid svg[aria-roledescription="pie"] .pieTitleText {
+	fill: var(--ink) !important;
+}
+
+.custom-md div.mermaid svg[aria-roledescription="pie"] text.slice:nth-of-type(odd) {
+	fill: var(--md-on-a) !important;
+}
+
+.custom-md div.mermaid svg[aria-roledescription="pie"] text.slice:nth-of-type(even) {
+	fill: var(--md-on-b) !important;
+}
+
+.custom-md div.mermaid svg[aria-roledescription="pie"] g.legend:nth-of-type(odd) rect {
+	fill: var(--md-block-a) !important;
+	stroke: var(--md-block-a) !important;
+}
+
+.custom-md div.mermaid svg[aria-roledescription="pie"] g.legend:nth-of-type(even) rect {
+	fill: var(--md-block-b) !important;
+	stroke: var(--md-block-b) !important;
+}
+
+.custom-md div.mermaid svg[aria-roledescription="pie"] g.legend text {
+	fill: var(--ink) !important;
+}
+
+/* ---- 思维导图：按层级奇偶交替，节点文字随块底色 ---- */
+.custom-md div.mermaid svg[aria-roledescription="mindmap"] .edge {
+	stroke: var(--control-line) !important;
+	stroke-width: 2px !important;
+}
+
+.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section--1 > .label-container,
+.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section--1 > .node-bkg,
+.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section-1 > .label-container,
+.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section-1 > .node-bkg,
+.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section-3 > .label-container,
+.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section-3 > .node-bkg,
+.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section-5 > .label-container,
+.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section-5 > .node-bkg {
+	fill: var(--md-block-a) !important;
+	stroke: var(--paper) !important;
+	stroke-width: 1px !important;
+}
+
+.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section-0 > .label-container,
+.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section-0 > .node-bkg,
+.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section-2 > .label-container,
+.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section-2 > .node-bkg,
+.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section-4 > .label-container,
+.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section-4 > .node-bkg {
+	fill: var(--md-block-b) !important;
+	stroke: var(--paper) !important;
+	stroke-width: 1px !important;
+}
+
+.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section--1 .label,
+.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section--1 .label *,
+.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section--1 text,
+.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section-1 .label,
+.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section-1 .label *,
+.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section-1 text,
+.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section-3 .label,
+.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section-3 .label *,
+.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section-3 text,
+.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section-5 .label,
+.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section-5 .label *,
+.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section-5 text {
+	color: var(--md-on-a) !important;
+	fill: var(--md-on-a) !important;
+}
+
+.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section-0 .label,
+.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section-0 .label *,
+.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section-0 text,
+.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section-2 .label,
+.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section-2 .label *,
+.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section-2 text,
+.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section-4 .label,
+.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section-4 .label *,
+.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section-4 text {
+	color: var(--md-on-b) !important;
+	fill: var(--md-on-b) !important;
+}
+
+.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section--1 .node-line-,
+.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section-1 .node-line-,
+.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section-3 .node-line-,
+.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section-5 .node-line- {
+	stroke: var(--md-on-a) !important;
+}
+
+.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section-0 .node-line-,
+.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section-2 .node-line-,
+.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section-4 .node-line- {
+	stroke: var(--md-on-b) !important;
+}
+
+/* ---- 流程图：节点交替，边与边标签保持安静 ---- */
+.custom-md div.mermaid svg[aria-roledescription="flowchart-v2"] .nodes > g.node:nth-child(odd) > .label-container {
+	fill: var(--md-block-a) !important;
+	stroke: var(--paper) !important;
+	stroke-width: 1px !important;
+}
+
+.custom-md div.mermaid svg[aria-roledescription="flowchart-v2"] .nodes > g.node:nth-child(even) > .label-container {
+	fill: var(--md-block-b) !important;
+	stroke: var(--paper) !important;
+	stroke-width: 1px !important;
+}
+
+.custom-md div.mermaid svg[aria-roledescription="flowchart-v2"] .nodes > g.node:nth-child(odd) .label,
+.custom-md div.mermaid svg[aria-roledescription="flowchart-v2"] .nodes > g.node:nth-child(odd) .label * {
+	color: var(--md-on-a) !important;
+}
+
+.custom-md div.mermaid svg[aria-roledescription="flowchart-v2"] .nodes > g.node:nth-child(even) .label,
+.custom-md div.mermaid svg[aria-roledescription="flowchart-v2"] .nodes > g.node:nth-child(even) .label * {
+	color: var(--md-on-b) !important;
+}
+
+.custom-md div.mermaid svg[aria-roledescription="flowchart-v2"] .flowchart-link,
+.custom-md div.mermaid svg[aria-roledescription="flowchart-v2"] .edgePath path {
+	stroke: var(--control-line) !important;
+	stroke-width: 1.5px !important;
+}
+
+.custom-md div.mermaid svg[aria-roledescription="flowchart-v2"] .arrowMarkerPath {
+	fill: var(--control-line) !important;
+	stroke: var(--control-line) !important;
+}
+
+.custom-md div.mermaid svg[aria-roledescription="flowchart-v2"] .edgeLabel,
+.custom-md div.mermaid svg[aria-roledescription="flowchart-v2"] .edgeLabel * {
+	color: var(--ink) !important;
+	background-color: var(--paper) !important;
+	border-radius: 0 !important;
+}
+
+/* ---- 柱线图：柱用 A、折线用 B，坐标回到墨色 / 灰线 ---- */
+.custom-md div.mermaid svg[aria-roledescription="xychart"] .background {
+	fill: var(--paper) !important;
+}
+
+.custom-md div.mermaid svg[aria-roledescription="xychart"] .bar-plot-0 rect {
+	fill: var(--md-block-a) !important;
+	stroke: var(--md-block-a) !important;
+}
+
+.custom-md div.mermaid svg[aria-roledescription="xychart"] .line-plot-1 path {
+	fill: none !important;
+	stroke: var(--md-block-b) !important;
+	stroke-width: 2px !important;
+}
+
+.custom-md div.mermaid svg[aria-roledescription="xychart"] .line-plot-1 circle {
+	fill: var(--md-block-b) !important;
+	stroke: var(--md-block-b) !important;
+}
+
+.custom-md div.mermaid svg[aria-roledescription="xychart"] text {
+	fill: var(--ink) !important;
+}
+
+.custom-md div.mermaid svg[aria-roledescription="xychart"] line {
+	stroke: var(--control-line) !important;
+}
+
+.custom-md div.mermaid .mermaid-error {
+	padding: 16px;
+	color: var(--danger);
+	font: 400 13px/1.7 var(--font-mono);
+	text-align: center;
+}

@@ -1,0 +1,22 @@
+---
+interface Props {
+    title: string;
+    url: string;
+    class?: string;
+}
+
+const { title, url } = Astro.props;
+const className = Astro.props.class || "";
+---
+
+<div class:list={["share-btn-container", className]}>
+    <button
+        class="share-btn post-action"
+        data-title={title}
+        data-url={url}
+        onclick="(async function(btn){var url=btn.dataset.url;try{if(navigator.share){await navigator.share({title:btn.dataset.title,url:url})}else{await navigator.clipboard.writeText(url);btn.classList.add('success');clearTimeout(btn._t);btn._t=setTimeout(function(){btn.classList.remove('success')},1500)}}catch(e){}})(this)"
+    >
+        <span class="share-btn-label">分享</span>
+    </button>
+    <span class="share-btn-text" role="status" aria-live="polite">已复制</span>
+</div>

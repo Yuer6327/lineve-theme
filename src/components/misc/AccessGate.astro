@@ -1,0 +1,140 @@
+---
+import { type PostAccessData, sealPostHtml } from "@utils/post-access";
+// 文章访问控制门禁（frontmatter `access: login` 或 `access: [用户, ...]`）。
+// 构建期把渲染后的正文 HTML 加密进 public/vault/（文件名含密钥指纹，缓存安全），
+// 页面只输出占位卡；客户端凭统一登录会话向 /api/post-access 换取密钥后本地解密注入。
+// 与 `password` 可叠加：本组件包裹的外层解开后，才轮到 PasswordProtect 的密码框。
+
+interface Props {
+	slug: string;
+	access?: PostAccessData["access"];
+}
+
+const { slug, access } = Astro.props;
+const userRestricted = Array.isArray(access);
+const gated = userRestricted || access === "login";
+// 统一认证平台域名（与 AccountPanel / functions 侧同一来源，见 astro.config.mjs vite.define）
+const AUTH_ORIGIN = import.meta.env.PUBLIC_AUTH_ORIGIN as string;
+
+// 构建期加密（dev 与 build 都会执行；密文与授权名单写盘，页面 HTML 不含正文）
+const rawHtml = gated && access ? await Astro.slots.render("default") : "";
+const vaultSrc = gated && access ? sealPostHtml(slug, rawHtml, access) : "";
+
+const gateId = `access-gate-${Math.random().toString(36).slice(2, 12)}`;
+---
+
+{!gated && <slot />}
+{gated && <meta name="robots" content="noindex" />}
+{gated && (
+	<div id={gateId} class="gate-wrap">
+		<div class="gate">
+			<h2 class="gate-title" data-gate-title>正在验证访问权限…</h2>
+			<p class="gate-desc" data-gate-desc></p>
+			<!-- next 与 AccountPanel 同口径：pathname+search，登录后回到当前页含查询参数 -->
+			<a
+				data-gate-login
+				href={`${AUTH_ORIGIN}/login?next=${encodeURIComponent(Astro.url.pathname + Astro.url.search)}`}
+				class="btn-line gate-login hidden"
+			>
+				前往登录
+			</a>
+		</div>
+	</div>
+)}
+
+<script is:inline define:vars={{ gateId, slug, vaultSrc, userRestricted }}>
+	(() => {
+		const root = document.getElementById(gateId);
+		if (!root) return;
+
+		const titleEl = root.querySelector("[data-gate-title]");
+		const descEl = root.querySelector("[data-gate-desc]");
+		const loginEl = root.querySelector("[data-gate-login]");
+
+		const setState = (title, desc, showLogin) => {
+			if (titleEl) titleEl.textContent = title;
+			if (descEl) {
+				descEl.textContent = desc || "";
+				descEl.classList.toggle("gate-desc-spaced", !!desc);
+			}
+			if (loginEl) loginEl.classList.toggle("hidden", !showLogin);
+		};
+
+		const fail = () =>
+			setState("无法验证访问权限", "请确认已登录后刷新重试", false);
+
+		const decodeBase64 = (value) => {
+			const binary = atob(value);
+			const bytes = new Uint8Array(binary.length);
+			for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+			return bytes;
+		};
+
+		const reveal = (html) => {
+			const article = document.createElement("div");
+			article.className = "access-content-wrapper";
+			article.innerHTML = html;
+			root.replaceWith(article);
+			// 通知文章页封面门禁：access 这一层已通过（若还有密码层则继续隐藏）
+			window.__unlockPostCover?.("access");
+			// 正文是 innerHTML 注入的，PhotoSwipe 必须重建才能绑定新图片。
+			// 模块脚本尚未执行时置 pending 标记，由 Layout 初始化时补建。
+			if (typeof window.__refreshPostLightbox === "function") {
+				window.__refreshPostLightbox();
+			} else {
+				window.__postLightboxRefreshPending = true;
+			}
+		};
+
+		const unlock = async (keyB64, payloadB64) => {
+			const [ivB64, ctB64] = payloadB64.split(".");
+			const cryptoKey = await crypto.subtle.importKey(
+				"raw",
+				decodeBase64(keyB64),
+				{ name: "AES-GCM" },
+				false,
+				["decrypt"],
+			);
+			const plain = await crypto.subtle.decrypt(
+				{ name: "AES-GCM", iv: decodeBase64(ivB64) },
+				cryptoKey,
+				decodeBase64(ctB64),
+			);
+			reveal(new TextDecoder().decode(plain));
+		};
+
+		void (async () => {
+			try {
+				// 换钥与取密文并行：vault 密文是公开静态文件（无 key 不可解），
+				// 提前拉取不改变任何安全属性，省掉原先串行的 1 个 RTT。
+				const [res, vaultRes] = await Promise.all([
+					fetch("/api/post-access?slug=" + encodeURIComponent(slug), {
+						headers: { "cache-control": "no-cache" },
+					}),
+					fetch(vaultSrc),
+				]);
+				if (res.status === 401) {
+					if (userRestricted) {
+						setState("此文章仅对指定用户开放", "登录后将自动验证访问权限", true);
+					} else {
+						setState("此文章仅登录用户可见", "登录后即可阅读全文", true);
+					}
+					return;
+				}
+				if (res.status === 403) {
+					setState("您没有权限查看此文章", "如需访问请联系站主添加授权", false);
+					return;
+				}
+				if (!res.ok) {
+					fail();
+					return;
+				}
+				if (!vaultRes.ok) throw new Error("vault missing");
+				const [{ key }, vault] = await Promise.all([res.json(), vaultRes.json()]);
+				await unlock(key, vault.html);
+			} catch {
+				fail();
+			}
+		})();
+	})();
+</script>

@@ -1,0 +1,23 @@
+# 静态托管响应头示例（Cloudflare Pages 语法）；不需要可直接删除本文件
+/*
+  X-Content-Type-Options: nosniff
+  Cross-Origin-Opener-Policy: same-origin
+  Referrer-Policy: strict-origin-when-cross-origin
+
+/_astro/*
+  Cache-Control: public, max-age=31536000, s-maxage=31536000, immutable
+
+/assets/images/*
+  Cache-Control: public, max-age=43200, s-maxage=31536000
+
+/banner/*
+  Cache-Control: public, max-age=31536000, s-maxage=31536000, immutable
+
+/favicon/*
+  Cache-Control: public, max-age=2592000
+
+/js/*
+  Cache-Control: public, max-age=43200, s-maxage=31536000
+
+/pagefind/*
+  Cache-Control: public, max-age=43200, s-maxage=31536000

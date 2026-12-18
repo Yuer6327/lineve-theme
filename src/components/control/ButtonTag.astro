@@ -1,0 +1,15 @@
+---
+interface Props {
+	size?: string;
+	dot?: boolean;
+	href?: string;
+	label?: string;
+	count?: number;
+}
+const { dot, href, label, count }: Props = Astro.props;
+---
+<a href={href} aria-label={label} class="side-tag">
+    {dot && <span class="side-tag-dot" aria-hidden="true"></span>}
+    <slot></slot>
+    {count !== undefined && <b>{count}</b>}
+</a>

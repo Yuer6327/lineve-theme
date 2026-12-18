@@ -1,0 +1,298 @@
+---
+import type { MarkdownHeading } from "astro";
+import { siteConfig } from "../../config";
+
+interface Props {
+	class?: string;
+	headings: MarkdownHeading[];
+}
+
+let { headings = [] } = Astro.props;
+
+const maxLevel = siteConfig.toc.depth;
+// 只显示 H2 及配置允许的更深层级；不把正文里的 H1 放进目录
+const visibleHeadings = headings.filter(
+	(heading) => heading.depth >= 2 && heading.depth < 2 + maxLevel,
+);
+const minDepth =
+	visibleHeadings.length > 0
+		? Math.min(...visibleHeadings.map((heading) => heading.depth))
+		: 2;
+
+const className = Astro.props.class;
+
+const removeTailingHash = (text: string) => {
+	const lastIndexOfHash = text.lastIndexOf("#");
+	if (lastIndexOfHash !== text.length - 1) {
+		return text;
+	}
+	return text.substring(0, lastIndexOfHash);
+};
+---
+{visibleHeadings.length > 0 && (
+	<table-of-contents id="toc-inner-wrapper" data-no-swup class:list={[className, "toc-list"]}>
+		<span class="toc-label">在这篇里</span>
+		{visibleHeadings.map((heading) => (
+			<a href={`#${heading.slug}`} data-depth={heading.depth - minDepth}>
+				{removeTailingHash(heading.text)}
+			</a>
+		))}
+	</table-of-contents>
+)}
+
+<script>
+// 目录初始化不依赖任何入场动画：自定义元素连接后下一帧初始化，
+// 断开时清理监听；Swup 反复进出文章页不会重复初始化。
+// 高亮只用一条阅读线（标题落点的 scroll-margin-top + 16px）；滚动用 rAF 节流。
+class TableOfContents extends HTMLElement {
+	private links: HTMLAnchorElement[] = [];
+	private headings: { id: string; el: HTMLElement }[] = [];
+	private rafId = 0;
+	private scrollRaf = 0;
+	private settleRaf = 0;
+	private clickTimer = 0;
+	private initialized = false;
+	private clickLock = false;
+	private pinnedId = "";
+	private activeId = "";
+	private landing = 0;
+	private reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+	connectedCallback() {
+		if (this.initialized) return;
+		this.rafId = requestAnimationFrame(() => {
+			this.rafId = 0;
+			this.init();
+		});
+	}
+
+	private decodeId(link: HTMLAnchorElement): string {
+		return decodeURIComponent((link.getAttribute("href") || "").slice(1));
+	}
+
+	private readLanding() {
+		const first = this.headings[0];
+		if (!first) return 0;
+		return Number.parseFloat(getComputedStyle(first.el).scrollMarginTop) || 0;
+	}
+
+	init() {
+		if (this.initialized || !this.isConnected) return;
+
+		this.links = Array.from(this.querySelectorAll<HTMLAnchorElement>('a[href^="#"]'));
+		if (this.links.length === 0) return;
+
+		const seen = new Set<string>();
+		for (const link of this.links) {
+			const id = this.decodeId(link);
+			if (!id || seen.has(id)) continue;
+			const heading = document.getElementById(id);
+			if (heading instanceof HTMLElement) {
+				seen.add(id);
+				this.headings.push({ id, el: heading });
+			}
+		}
+		if (this.headings.length === 0) return;
+
+		this.landing = this.readLanding();
+		this.initialized = true;
+		this.addEventListener("click", this.onClick);
+		this.addEventListener("focusin", this.onFocusIn);
+		window.addEventListener("scroll", this.onScroll, { passive: true });
+		window.addEventListener("resize", this.onResize, { passive: true });
+
+		this.update();
+	}
+
+	// 阅读线：默认落点 + 16px；剩余可滚距离不足一屏时，平滑下移到视口底部，
+	// 保证最后几节（下方只有评论 / 页脚）也能依次成为当前节。
+	private line(): number {
+		const base = this.landing + 16;
+		const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
+		const remaining = maxScroll - window.scrollY;
+		if (remaining >= window.innerHeight) return base;
+		const t = maxScroll <= 0 ? 1 : Math.min(1, Math.max(0, 1 - remaining / window.innerHeight));
+		return base + t * Math.max(0, window.innerHeight - base);
+	}
+
+	// 当前节 = 顶部已越过阅读线的最后一个标题；没有则清空高亮。
+	private currentId(): string {
+		const line = this.line();
+		let current = "";
+		for (const item of this.headings) {
+			if (item.el.getBoundingClientRect().top <= line) current = item.id;
+			else break;
+		}
+		return current;
+	}
+
+	update() {
+		if (!this.initialized) return;
+		this.setActive(this.currentId());
+	}
+
+	onScroll = () => {
+		if (this.scrollRaf) return;
+		this.scrollRaf = requestAnimationFrame(() => {
+			this.scrollRaf = 0;
+			if (this.clickLock) return;
+			// 「点到最后一条但页面先到底」时保持被点项，直到用户再次滚动。
+			if (this.pinnedId) this.pinnedId = "";
+			this.update();
+		});
+	};
+
+	onResize = () => {
+		if (this.clickLock) return;
+		this.landing = this.readLanding();
+		this.update();
+		this.keepActiveVisible(this.reduced.matches ? "auto" : "smooth");
+	};
+
+	onClick = (event: MouseEvent) => {
+		if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+		const target = event.target;
+		if (!(target instanceof Element)) return;
+		const link = target.closest('a[href^="#"]');
+		if (!(link instanceof HTMLAnchorElement) || !this.contains(link)) return;
+		const id = this.decodeId(link);
+		const heading = document.getElementById(id);
+		if (!id || !heading) return;
+
+		// 链接在 [data-no-swup] 上，Swup 已忽略；这里只阻止浏览器默认跳转，
+		// 不再 stopPropagation，页面内其他 document click 监听（菜单 / 弹层）照常收到。
+		event.preventDefault();
+
+		// 地址栏跟随更新，但用 replaceState 不新增历史记录（与 Swup 原行为一致）。
+		try {
+			const url = location.pathname + location.search + "#" + id;
+			const state = Object.assign({}, history.state || {}, { url, random: Math.random(), source: "swup" });
+			history.replaceState(state, "", "#" + id);
+		} catch {}
+
+		this.pinnedId = "";
+		this.clickLock = true;
+		this.setActive(id);
+		heading.scrollIntoView({ block: "start", behavior: this.reduced.matches ? "auto" : "smooth" });
+		this.waitForSettle(heading, id);
+	};
+
+	// 等滚动到落点（或页面到底）后再释放点击锁；目标到不了落点时保持被点项。
+	private waitForSettle(heading: HTMLElement, id: string) {
+		if (this.settleRaf) cancelAnimationFrame(this.settleRaf);
+		if (this.clickTimer) clearTimeout(this.clickTimer);
+		const t0 = performance.now();
+		let lastY = window.scrollY;
+		let still = 0;
+		const step = () => {
+			if (!this.isConnected) return;
+			const y = window.scrollY;
+			const max = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+			const targetY = Math.min(max, Math.max(0, heading.getBoundingClientRect().top + y - this.landing));
+			const atTarget = Math.abs(y - targetY) <= 2;
+			const bottomLimited = heading.getBoundingClientRect().top - this.landing > 2 && y >= max - 1;
+			const elapsed = performance.now() - t0;
+			if (Math.abs(y - lastY) <= 0.5) still += 1;
+			else still = 0;
+			lastY = y;
+			if (atTarget || bottomLimited || (still >= 8 && elapsed >= 200) || elapsed > 6000) {
+				this.settleRaf = 0;
+				this.finishClick(heading, id, bottomLimited && !atTarget);
+				return;
+			}
+			this.settleRaf = requestAnimationFrame(step);
+		};
+		this.settleRaf = requestAnimationFrame(step);
+	}
+
+	private finishClick(heading: HTMLElement, id: string, pinned: boolean) {
+		// 滚动稳定后把焦点交给目标标题（读屏与后续 Tab 从这里继续）。
+		if (!heading.hasAttribute("tabindex")) heading.setAttribute("tabindex", "-1");
+		heading.focus({ preventScroll: true });
+		// 点击后 300ms 内保持被点项，避免滚动尾段的高亮抖动。
+		this.clickTimer = window.setTimeout(() => {
+			this.clickTimer = 0;
+			this.clickLock = false;
+			if (pinned) this.pinnedId = id;
+			this.keepActiveVisible(this.reduced.matches ? "auto" : "smooth");
+			if (!pinned) this.update();
+		}, 300);
+	}
+
+	onFocusIn = (event: FocusEvent) => {
+		const target = event.target;
+		if (target instanceof HTMLAnchorElement && this.contains(target)) {
+			this.keepLinkVisible(target, "auto");
+		}
+	};
+
+	setActive(id: string) {
+		if (id === this.activeId) return;
+		this.activeId = id;
+		for (const link of this.links) {
+			const linkId = this.decodeId(link);
+			const on = !!id && linkId === id;
+			link.classList.toggle("active", on);
+			if (on) link.setAttribute("aria-current", "location");
+			else link.removeAttribute("aria-current");
+		}
+		if (id) this.keepActiveVisible(this.reduced.matches ? "auto" : "smooth");
+	}
+
+	// 目录比可用高度长时，把当前节保持在目录可见范围内（不显示自己的滚动条）。
+	keepActiveVisible(behavior: ScrollBehavior = "smooth") {
+		if (!this.activeId) return;
+		const active = this.links.find((link) => this.decodeId(link) === this.activeId);
+		if (active) this.keepLinkVisible(active, behavior);
+	}
+
+	keepLinkVisible(link: HTMLAnchorElement, behavior: ScrollBehavior) {
+		// 实际的滚动容器是外层 nav#toc（overflow:hidden），不是自定义元素本身。
+		// 只有竖排且内容超高的目录才需要调整 scrollTop；≤700 横排时这里是 no-op。
+		const box = this.closest(".toc");
+		if (!(box instanceof HTMLElement) || box.scrollHeight <= box.clientHeight + 2) return;
+		const pad = 8;
+		const boxRect = box.getBoundingClientRect();
+		const rect = link.getBoundingClientRect();
+		let delta = 0;
+		if (rect.top < boxRect.top + pad) delta = rect.top - boxRect.top - pad;
+		else if (rect.bottom > boxRect.bottom - pad) delta = rect.bottom - boxRect.bottom + pad;
+		if (delta !== 0) {
+			box.scrollTo({ top: box.scrollTop + delta, behavior });
+		}
+	}
+
+	disconnectedCallback() {
+		if (this.rafId) {
+			cancelAnimationFrame(this.rafId);
+			this.rafId = 0;
+		}
+		if (this.scrollRaf) {
+			cancelAnimationFrame(this.scrollRaf);
+			this.scrollRaf = 0;
+		}
+		if (this.settleRaf) {
+			cancelAnimationFrame(this.settleRaf);
+			this.settleRaf = 0;
+		}
+		if (this.clickTimer) {
+			clearTimeout(this.clickTimer);
+			this.clickTimer = 0;
+		}
+		window.removeEventListener("scroll", this.onScroll);
+		window.removeEventListener("resize", this.onResize);
+		this.removeEventListener("click", this.onClick);
+		this.removeEventListener("focusin", this.onFocusIn);
+		this.links = [];
+		this.headings = [];
+		this.activeId = "";
+		this.pinnedId = "";
+		this.clickLock = false;
+		this.initialized = false;
+	}
+}
+
+if (!customElements.get("table-of-contents")) {
+	customElements.define("table-of-contents", TableOfContents);
+}
+</script>

@@ -1,0 +1,33 @@
+---
+import { profileConfig } from "../config";
+import { url } from "../utils/url-utils";
+
+const currentYear = new Date().getFullYear();
+---
+
+<footer class="foot">
+	<span>&copy; {currentYear} {profileConfig.name}</span>
+	<span class="foot-links">
+		<a href={url("rss.xml")} target="_blank" rel="noopener">RSS</a>
+		<a href={url("sitemap-index.xml")} target="_blank" rel="noopener">Sitemap</a>
+		<a href="#top" id="to-top">回到顶部</a>
+	</span>
+</footer>
+
+<script>
+	/**
+	 * 回到顶部：只绑定一次。页脚在 #swup-container 之外常驻，但本脚本可能随导航被重复执行，
+	 * 直接给元素加监听会逐次叠加（实测：4 次导航后一次点击调用 5 次 scrollTo）。
+	 * 用 window 级守卫 + document 委托：即使脚本重复执行、页脚元素仍是同一个，也只注册一个监听。
+	 */
+	if (!(window as any).__qijvToTopBound) {
+		(window as any).__qijvToTopBound = true;
+		document.addEventListener("click", (event) => {
+			const anchor = (event.target as Element | null)?.closest?.("#to-top");
+			if (!anchor) return;
+			event.preventDefault();
+			const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+			window.scrollTo({ top: 0, behavior: reduced ? "auto" : "smooth" });
+		});
+	}
+</script>

@@ -1,0 +1,57 @@
+/* OverlayScrollbars（目前只用于块级公式容器）：细、方、灰阶。
+   颜色全部走 token，深色模式不再单独写 oklch 白色。 */
+
+.scrollbar-base.os-scrollbar {
+	pointer-events: unset;
+	transition: none;
+}
+
+.scrollbar-base.os-scrollbar .os-scrollbar-track {
+	background: transparent;
+}
+
+.scrollbar-base.os-scrollbar.os-scrollbar-horizontal {
+	height: 8px;
+	padding: 2px 0;
+}
+
+.scrollbar-base.os-scrollbar.os-scrollbar-horizontal .os-scrollbar-track .os-scrollbar-handle {
+	height: 2px;
+	border-radius: 0;
+}
+
+.scrollbar-base.os-scrollbar.os-scrollbar-horizontal:hover .os-scrollbar-track .os-scrollbar-handle {
+	height: 4px;
+}
+
+.scrollbar-base.os-scrollbar.os-scrollbar-vertical {
+	width: 8px;
+	padding: 0 2px;
+}
+
+.scrollbar-base.os-scrollbar.os-scrollbar-vertical .os-scrollbar-track .os-scrollbar-handle {
+	width: 2px;
+	border-radius: 0;
+}
+
+.scrollbar-base.os-scrollbar.os-scrollbar-vertical:hover .os-scrollbar-track .os-scrollbar-handle {
+	width: 4px;
+}
+
+.os-scrollbar.scrollbar-auto {
+	--os-handle-bg: var(--control-line);
+	--os-handle-bg-hover: var(--muted);
+	--os-handle-bg-active: var(--ink);
+}
+
+.os-scrollbar.scrollbar-light {
+	--os-handle-bg: var(--control-line);
+	--os-handle-bg-hover: var(--muted);
+	--os-handle-bg-active: var(--ink);
+}
+
+.os-scrollbar.scrollbar-dark {
+	--os-handle-bg: var(--control-line);
+	--os-handle-bg-hover: var(--muted);
+	--os-handle-bg-active: var(--ink);
+}

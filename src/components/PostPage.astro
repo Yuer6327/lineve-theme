@@ -1,0 +1,134 @@
+---
+import path from "node:path";
+import type { Page } from "astro";
+import type { CollectionEntry } from "astro:content";
+import { getEntrySlug } from "../utils/content-utils";
+import { getDir, getPostUrlBySlug } from "../utils/url-utils";
+import FeaturedEntry from "./home/FeaturedEntry.astro";
+import HomeIntro from "./home/HomeIntro.astro";
+import HomePager from "./home/HomePager.astro";
+import PostRow from "./home/PostRow.astro";
+
+interface Props {
+	page: Page<CollectionEntry<"posts">>;
+}
+
+const { page } = Astro.props;
+
+const isoDate = (value: Date) => value.toISOString().slice(0, 10);
+const dotted = (value: string) => value.replaceAll("-", ".");
+
+/** 引句 = description 的第一句（到第一个句号 / 问号 / 感叹号，最多 60 字）；导语 = 剩下的部分 */
+function splitDescription(description: string | undefined) {
+	const text = (description ?? "").trim();
+	if (!text) return { quote: "", lead: "" };
+	const chars = Array.from(text);
+	const punct = chars.findIndex((ch) => "。！？!?".includes(ch));
+	let cut = punct >= 0 ? punct + 1 : chars.length;
+	let truncated = false;
+	if (cut > 60) {
+		cut = 60;
+		truncated = true;
+	}
+	return {
+		quote: chars.slice(0, cut).join("").trim() + (truncated ? "…" : ""),
+		lead: chars.slice(cut).join("").trim(),
+	};
+}
+
+function toView(entry: CollectionEntry<"posts">) {
+	const data = entry.data;
+	const access = data.access;
+	// 不 import @utils/post-access：它在顶层会清空 public/vault
+	const accessGated =
+		access === "login" || (Array.isArray(access) && access.length > 0);
+	const restricted = accessGated || Boolean(data.password?.trim());
+	const iso = isoDate(data.published);
+	const { quote, lead } = restricted
+		? { quote: "", lead: "" }
+		: splitDescription(data.description);
+	const meta = [data.category, data.pinned ? "置顶" : ""]
+		.filter(Boolean)
+		.join(" · ");
+	return {
+		href: getPostUrlBySlug(getEntrySlug(entry)),
+		title: data.title,
+		iso,
+		date: dotted(iso),
+		month: dotted(iso.slice(0, 7)),
+		meta,
+		restricted,
+		quote,
+		lead,
+		cover: restricted ? "" : data.image || "",
+		coverBasePath: path.join("content/posts/", getDir(entry.id)),
+	};
+}
+
+const views = page.data.map(toView);
+const isFirstPage = page.currentPage === 1;
+// 主打只从本页公开文章里选：排序已置顶优先、其次最新，取第一篇公开文章
+const featured = isFirstPage
+	? views.find((post) => !post.restricted)
+	: undefined;
+const rows = featured ? views.filter((post) => post !== featured) : views;
+---
+
+{isFirstPage ? (
+	<>
+		<HomeIntro />
+		{featured && (
+			<FeaturedEntry
+				href={featured.href}
+				title={featured.title}
+				iso={featured.iso}
+				date={featured.date}
+				meta={featured.meta}
+				quote={featured.quote}
+				lead={featured.lead}
+				cover={featured.cover}
+				coverBasePath={featured.coverBasePath}
+			/>
+		)}
+		{rows.length > 0 && (
+			<section class="more" aria-label="继续阅读">
+				<div class="more-label">再往下，还有一些记录</div>
+				{rows.map((post) => (
+					<PostRow
+						href={post.href}
+						title={post.title}
+						iso={post.iso}
+						month={post.month}
+						restricted={post.restricted}
+						cover={post.cover}
+						coverBasePath={post.coverBasePath}
+					/>
+				))}
+			</section>
+		)}
+	</>
+) : (
+	<>
+		<h1 class="page-note">继续读<b>第 {page.currentPage} 页</b></h1>
+		<section class="more" aria-label="文章列表">
+			{rows.map((post) => (
+				<PostRow
+					href={post.href}
+					title={post.title}
+					iso={post.iso}
+					month={post.month}
+					restricted={post.restricted}
+					cover={post.cover}
+					coverBasePath={post.coverBasePath}
+				/>
+			))}
+		</section>
+	</>
+)}
+
+<HomePager
+	currentPage={page.currentPage}
+	lastPage={page.lastPage}
+	prevUrl={page.url.prev}
+	nextUrl={page.url.next}
+/>
