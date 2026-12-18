@@ -38,10 +38,9 @@ const tocHeadings = isRestricted
 	? []
 	: headings.filter((heading) => heading.depth >= 2 && heading.depth < 2 + siteConfig.toc.depth);
 const showToc = siteConfig.toc.enable && tocHeadings.length > 0;
-// 与 <Comment> 组件的渲染条件保持一致：只有启用了 twikoo 且本页有评论区时，
-// 才需要加载评论门禁脚本。受限文章不渲染评论区（评论可能讨论受限正文），
-// 门禁脚本也无需加载。
-const hasComment = Boolean(commentConfig?.twikoo) && !accessGated;
+// 启用 twikoo 的文章页（含受限文章：解锁后才会注入评论区）都加载评论门禁脚本；
+// 脚本本身只在 head 注册拦截器，解锁前页面没有评论区，不会发出评论请求。
+const hasComment = Boolean(commentConfig?.twikoo);
 // 是否有数学公式（由 remark-detect-math 在构建期写入 frontmatter）：
 // 决定是否加载 katex.css，全站仅少数文章真正用到
 const hasMath = Boolean(remarkPluginFrontmatter.hasMath);
@@ -187,8 +186,25 @@ const jsonLd = {
                     </span>
                 </footer>
 
-
-                {!accessGated && <Comment post={entry}></Comment>}
+                {isRestricted ? (
+                    <div
+                        class="post-locked-extras"
+                        data-post-locked-extras
+                        data-need-access={accessGated ? "1" : "0"}
+                        data-need-password={hasPasswordProtection ? "1" : "0"}
+                    >
+                        <p class="post-locked-extras-hint">解锁后可见回应与反应。</p>
+                        {/* 受限文章解锁前不输出可交互的评论区/反应区，也不初始化它们；
+                            门禁全部通过后由 Layout 的 __applyPostUnlock 把模板内容注入并初始化。 */}
+                        <template data-post-locked-template>
+                            <Comment post={entry} />
+                        </template>
+                    </div>
+                ) : (
+                    <>
+                        <Comment post={entry} />
+                    </>
+                )}
             </div>
         </div>
     </article>

@@ -27,6 +27,10 @@ declare global {
 		__postLightboxRefreshPending?: boolean;
 		/** 受限文章某一层解锁后回调封面门禁（定义于 Layout.astro） */
 		__unlockPostCover?: (kind: "access" | "password") => void;
+		/** 受限文章各层门禁已通过的记录（pathname → 已通过的层；定义于 AccessGate / PasswordProtect） */
+		__postUnlockState?: Record<string, { access?: boolean; password?: boolean }>;
+		/** 受限文章门禁解锁后，按状态注入并初始化评论区/反应区（定义于 Layout.astro） */
+		__applyPostUnlock?: (kind: "access" | "password") => void;
 		/** 统一登录身份单飞缓存（定义于 AccountPanel.astro；Issues 页复用） */
 		__getIdentity?: () => Promise<{
 			loggedIn?: boolean;

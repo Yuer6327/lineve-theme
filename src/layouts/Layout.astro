@@ -1374,11 +1374,46 @@ function initGithubCharts() {
 	});
 }
 
+// ===================== 受限文章评论区 / 反应区门禁 =====================
+// 受限文章（password / access）构建期只输出解锁提示与 <template>（见 posts/[...slug].astro），
+// 解锁前 DOM 里没有 #post-reactions / #tcomment，因此 initReactions / initTwikoo 不会发请求。
+// 各门禁解密成功后把已通过的层记入 window.__postUnlockState 并调用 __applyPostUnlock；
+// 需要的层全部通过后，把模板内容注入回 .post-main 并补跑一次初始化。
+function revealLockedPostExtras(opts: { init?: boolean } = {}) {
+	const placeholder = document.querySelector<HTMLElement>('[data-post-locked-extras]');
+	if (!placeholder || placeholder.dataset.revealed === '1') return;
+	const state = ((window as any).__postUnlockState?.[window.location.pathname] ?? {}) as {
+		access?: boolean;
+		password?: boolean;
+	};
+	const needAccess = placeholder.dataset.needAccess === '1';
+	const needPassword = placeholder.dataset.needPassword === '1';
+	if ((needAccess && !state.access) || (needPassword && !state.password)) return;
+	const template = placeholder.querySelector<HTMLTemplateElement>('template[data-post-locked-template]');
+	if (!template) return;
+	placeholder.dataset.revealed = '1';
+	placeholder.replaceWith(template.content.cloneNode(true));
+	// 解锁前 init()/page:view 已跑过初始化（那时没有评论区/反应区），这里补跑；
+	// 初始化流程自身会调用时传 { init: false }，避免重复注册 Twikoo 观察器。
+	if (opts.init !== false) {
+		setTimeout(() => {
+			initTwikoo();
+		}, 100);
+		initReactions();
+	}
+}
+(window as any).__applyPostUnlock = () => {
+	revealLockedPostExtras();
+};
+
 function init() {
 	// disableAnimation()()		// TODO
 	installGithubImageRescue();
 	loadTheme();
 	loadHue();
+	// 受限文章若在模块执行前就已完成门禁（如 localStorage 自动解锁），在这里补注入评论区/反应区；
+	// 随后的 initTwikoo/initReactions 会正常初始化刚注入的节点。
+	revealLockedPostExtras({ init: false });
 	// 延迟初始化 Twikoo，等待脚本加载完成
 	setTimeout(() => {
 		initTwikoo()
@@ -1484,6 +1519,11 @@ const setup = () => {
 	// 离开文档前还原：F5 刷新与从外站返回由浏览器原生恢复滚动位置
 	window.addEventListener("pagehide", () => { history.scrollRestoration = "auto" })
 	window.swup.hooks.on('visit:start', (visit: {to: {url: string}, animation: {wait: boolean}, history: {popstate: boolean}, trigger: { el?: Element }, scroll: { reset: boolean }}) => {
+		// 切页时清除目标路径上一次的解锁记录，确保新页面门禁通过后才展示评论区/反应区
+		try {
+			const destPath = new URL(visit.to.url, location.origin).pathname;
+			if ((window as any).__postUnlockState) delete (window as any).__postUnlockState[destPath];
+		} catch {}
 		// 等新页面内容取回后再播退场动画：期间旧内容保持可见，消灭 swup 导航的整块空白
 		// （fetch 在点击瞬间就已并行发出，这里只是把淡出推迟到数据就绪；缓存命中时零等待）
 		if (!visit.history.popstate) {
@@ -1536,6 +1576,8 @@ const setup = () => {
 			heightExtend.classList.remove('hidden')
 		}
 		document.body.dataset.view = location.pathname.startsWith("/posts/") ? "post" : "page"
+		// 若本页在换页脚本前已有解锁记录，补注入评论区/反应区；随后统一的初始化会处理刚注入的节点。
+		revealLockedPostExtras({ init: false })
 
 		// 文章页：让「回到文字」链接指向来处
 		const backRecord = readBackRecord()
