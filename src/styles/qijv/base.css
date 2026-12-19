@@ -137,3 +137,14 @@ ol {
 		animation: none !important;
 	}
 }
+
+/* iOS Safari 的地址栏/工具栏会动态改变 100vh 的实际可视高度，常比真实可视区域高，
+   造成留白或裁切。仅在移动端断点内用 100dvh 兜底覆盖；不支持 dvh 的浏览器仍回退
+   到上面的 100vh。桌面端（>1099px）不受影响。 */
+@media (max-width: 1099px) {
+	@supports (height: 100dvh) {
+		body {
+			min-height: 100dvh;
+		}
+	}
+}

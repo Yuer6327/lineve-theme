@@ -1,4 +1,6 @@
 ---
+import { Icon } from "astro-icon/components";
+
 interface Props {
     title: string;
     url: string;
@@ -24,8 +26,10 @@ const iconSrc = "/apple-touch-icon.png";
         data-published={dateText}
         data-icon-src={iconSrc}
         aria-haspopup="dialog"
+        aria-label="二维码"
+        title="二维码"
     >
-        二维码
+        <Icon name="fa6-solid:qrcode" aria-hidden="true" />
     </button>
 
     <div class="qrcode-popup" role="dialog" aria-modal="true" aria-label="分享二维码">

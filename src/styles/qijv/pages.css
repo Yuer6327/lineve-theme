@@ -880,13 +880,6 @@ html.dark .page-prose img[data-gh-chart] {
 	padding-bottom: 22px;
 }
 
-.issues-intro {
-	max-width: 620px;
-	font-size: 12px;
-	line-height: 1.9;
-	color: var(--muted);
-}
-
 .issues-toolbar {
 	display: flex;
 	flex-wrap: wrap;
@@ -1514,6 +1507,10 @@ html.dark .page-prose img[data-gh-chart] {
 	color: var(--muted);
 }
 
+.issues-empty-desc:empty {
+	display: none;
+}
+
 .issues-truncated {
 	padding-top: 12px;
 	font-size: 12px;
@@ -1546,13 +1543,6 @@ html.dark .page-prose img[data-gh-chart] {
 
 .issues-compose-title {
 	font: 400 20px/1.4 var(--font-read);
-}
-
-.issues-compose-desc {
-	margin-top: 4px;
-	font-size: 12px;
-	line-height: 1.8;
-	color: var(--muted);
 }
 
 .issues-compose-close {
@@ -1926,10 +1916,6 @@ html.dark .issues-dialog {
 		display: block;
 	}
 
-	.issues-intro {
-		margin-bottom: 16px;
-	}
-
 	.issues-toolbar {
 		display: block;
 	}
@@ -1957,6 +1943,15 @@ html.dark .issues-dialog {
 
 	.board-panel-foot {
 		align-items: flex-start;
+	}
+
+	/* iOS Safari：font-size < 16px 的输入框聚焦时会自动放大页面；
+	   留言板与 Issues 的输入框/文本域桌面端保持原字号，仅移动端提到 16px。 */
+	.board-input,
+	.board-textarea,
+	.issues-search input,
+	.issues-input {
+		font-size: 16px;
 	}
 }
 

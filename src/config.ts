@@ -14,6 +14,7 @@ export const siteConfig: SiteConfig = {
 	title: "Your Blog",
 	subtitle: "你的副标题：一句话介绍这个站点",
 	tagline: "记录与思考",
+	// 已停用：当前首页不再渲染开场白与英文装饰字（保留字段仅为类型兼容，修改不会生效）。
 	homeOpening: {
 		lead: "把想法，",
 		accent: "慢慢写下来。",

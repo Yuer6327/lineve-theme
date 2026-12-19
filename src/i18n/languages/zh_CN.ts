@@ -43,5 +43,4 @@ export const zh_CN: Translation = {
 	[Key.readLater]: "稍后再读",
 	[Key.readLaterAdd]: "加入稍后再读",
 	[Key.readLaterRemove]: "移除稍后再读",
-	[Key.readLaterEmpty]: "暂无文章",
 };

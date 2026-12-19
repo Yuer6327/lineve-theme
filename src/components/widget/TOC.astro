@@ -31,7 +31,6 @@ const removeTailingHash = (text: string) => {
 ---
 {visibleHeadings.length > 0 && (
 	<table-of-contents id="toc-inner-wrapper" data-no-swup class:list={[className, "toc-list"]}>
-		<span class="toc-label">在这篇里</span>
 		{visibleHeadings.map((heading) => (
 			<a href={`#${heading.slug}`} data-depth={heading.depth - minDepth}>
 				{removeTailingHash(heading.text)}

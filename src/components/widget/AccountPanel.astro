@@ -57,10 +57,19 @@ interface Identity {
 	frame?: "none" | "square" | "round";
 }
 
+// 查询失败（网络错误 / 非 2xx / 响应不是对象）要抛错，与「服务端确认未登录」区分开：
+// 评论门禁只缓存明确结果，失败不缓存、下次重新查询
 (window as any).__getIdentity ||= (): Promise<Identity> =>
 	fetch("/api/comment-identity", { headers: { "cache-control": "no-cache" } })
-		.then((r) => r.json())
-		.catch(() => ({ loggedIn: false }));
+		.then((r) => {
+			if (!r.ok) throw new Error(`identity ${r.status}`);
+			return r.json();
+		})
+		.then((identity: Identity) => {
+			if (!identity || typeof identity !== "object")
+				throw new Error("identity payload");
+			return identity;
+		});
 
 (window as any).__getIdentity().then((identity: Identity) => {
 	if (!identity?.loggedIn || !profileRow) return;
@@ -101,6 +110,8 @@ interface Identity {
 
 	loginLink?.classList.add("hidden");
 	profileRow.classList.remove("hidden");
-	});
+}).catch(() => {
+	// 身份查询失败：保持未登录态（登录入口仍在），不阻塞页面其余部分
+});
 }
 </script>

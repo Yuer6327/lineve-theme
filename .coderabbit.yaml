@@ -1,0 +1,44 @@
+# CodeRabbit 配置（V2 schema）
+#
+# 来源：博客仓库 theme-export/overlay/.coderabbit.yaml，由主题同步工作流导出到
+# lineve-theme 根目录；请勿在主题仓库直接修改（下次同步会被覆盖）。
+#
+# 配合两处设置使用：
+#   1) 博客仓库 .github/workflows/sync-theme.yml：每次同步 PR 新建/更新后，
+#      用主题仓库令牌评论 `@coderabbitai full review` 触发审查
+#      （lineve-theme 是公开仓库且不足 10 星，CodeRabbit 不会自动审查），
+#      并对该 PR 开启 GitHub 自动合并；
+#   2) lineve-theme 的 main 分支保护：要求 1 个 approving review。
+#      本文件开启 auto_approvals 后，CodeRabbit 审查通过会自动批准，
+#      GitHub 随即以 squash 方式合并并删除 sync 分支；审查发现问题则不会合并。
+
+language: zh-CN
+
+reviews:
+  profile: chill
+  high_level_summary: true
+  review_status: true
+  poem: false
+  auto_review:
+    enabled: true
+    drafts: false
+    auto_incremental_review: true
+    ignore_title_keywords:
+      - WIP
+      - DO NOT MERGE
+  # 自动批准：审查没有阻塞问题（major / critical）时由 CodeRabbit 提交
+  # approving review；minor / trivial 建议只作为提示，不阻塞自动合并。
+  auto_approvals:
+    enabled: true
+    min_blocking_severity: major
+    allow_author_approval: false
+  path_filters:
+    - "!pnpm-lock.yaml"
+  path_instructions:
+    - path: "**/*"
+      instructions: |
+        这是从博客仓库自动导出的主题同步 PR（由 Sync Theme Export 工作流生成），请用中文审查。
+        重点检查：功能缺陷、安全性（密钥/隐私信息泄露、XSS、注入）、构建破坏与明显回归。
+        风格、命名、文案偏好等非阻塞建议请标为 minor 或 nit。
+chat:
+  auto_reply: true

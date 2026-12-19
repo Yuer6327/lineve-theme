@@ -202,6 +202,49 @@ widget-layout {
 	color: var(--accent);
 }
 
+/* 标签只露前 3 行、分类只露前 3 个；多出来的手动展开 */
+.side-tags.is-collapsed .is-overflow {
+	display: none;
+}
+
+.side-cats.is-collapsed > li:nth-child(n + 4) {
+	display: none;
+}
+
+/* 展开 / 收起按钮：只放一个下箭头，语义交给 aria-label */
+.side-expand {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 100%;
+	min-height: 32px;
+	margin-top: 2px;
+	color: var(--muted);
+}
+
+.side-expand[hidden] {
+	display: none;
+}
+
+.side-expand:hover {
+	color: var(--ink);
+}
+
+.side-expand svg {
+	width: 12px;
+	height: 12px;
+	transition: transform 200ms;
+}
+
+.side-expand[aria-expanded="true"] svg {
+	transform: rotate(180deg);
+}
+
+/* 稍后再读：没有保存文章时整节隐藏（ReadLaterButton.astro / readlater.js 维护 .is-empty） */
+widget-layout[data-id="read-later"].is-empty {
+	display: none;
+}
+
 /* 稍后再读：ReadLaterButton.astro 与 public/js/readlater.js 输出同一组 qijv 类 */
 #read-later-list {
 	display: block;
@@ -362,6 +405,11 @@ widget-layout {
 }
 
 .side-quiet-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 4px;
+	min-width: 32px;
 	min-height: 32px;
 	font-size: 11px;
 	color: var(--muted);
@@ -371,13 +419,22 @@ widget-layout {
 	color: var(--ink);
 }
 
-/* 「精确定位」按 demo 的文字按钮语法（.btn-line）：只有底线，宽度随文字 */
+.side-quiet-btn svg,
+.side-btn svg {
+	width: 13px;
+	height: 13px;
+}
+
+/* 「精确定位」按 demo 的文字按钮语法（.btn-line）：只有底线；图标 + 可见文字并排，
+   44px 最小高度保证触控热区 */
 .side-btn {
 	display: inline-flex;
 	align-items: center;
-	width: auto;
+	justify-content: center;
+	gap: 4px;
+	min-width: 44px;
 	min-height: 44px;
-	padding: 0 0 2px;
+	padding: 0 2px 2px;
 	border: 0;
 	border-bottom: 1px solid var(--control-line);
 	border-radius: 0;
@@ -579,10 +636,62 @@ body.side-open.by-click .scrim {
 		transform: none;
 	}
 
+	/* 修复抽屉漂移 bug：桌面端 body[data-view="post"] .side 是 position:fixed +
+	   translateX(100%) 的抽屉；此前移动端覆盖只清了 margin/padding/border-top，
+	   没有清 position/位移/层级，侧栏在视觉上仍被推到视口外。这里把抽屉相关属性
+	   全部显式归零，让移动端侧栏默认内联可见，不依赖 body.side-open。
+	   仅在本断点（≤1099px）生效，不影响桌面抽屉行为。 */
 	body[data-view="post"] .side {
+		position: static;
+		top: auto;
+		right: auto;
+		bottom: auto;
+		z-index: auto;
+		width: auto;
 		margin-top: 0;
-		padding-top: 0;
+		padding: 0 0 40px;
+		overflow: visible;
 		border-top: 0;
+		border-left: 0;
+		transform: none;
+	}
+
+	/* 移动端侧栏已内联展示，不再是可开合的抽屉：
+	   隐藏悬浮的"侧栏"标签按钮与抽屉顶部的"关闭"条，避免出现点击无效果的控件。
+	   两者仍在 DOM 中，JS 监听器可安全绑定，不会报错。 */
+	body[data-view="post"] .side-tab,
+	body[data-view="post"] .side-close {
+		display: none;
+	}
+
+	/* iOS Safari：font-size < 16px 的输入框聚焦时会自动放大页面；
+	   天气城市搜索框桌面端保持 12px，仅移动端提到 16px。 */
+	.side-weather-search input {
+		font-size: 16px;
+	}
+
+	/* 触控热区：窄屏下直接把控件本身放大到 ≥44px，不用向外扩张的伪元素 ——
+	   分类行只有 30 多像素高，伪元素热区会压到上下相邻分类的链接/RSS 按钮。
+	   分类行整体加高到 44px，RSS 按钮占满行高并用负右边距保持图标原来的视觉位置。 */
+	.side-cat {
+		min-height: 44px;
+		padding: 0;
+	}
+
+	.side-cat-feed {
+		width: 44px;
+		height: 44px;
+		margin: 0 -10px 0 0;
+	}
+
+	.side-expand {
+		min-height: 44px;
+		margin-top: 0;
+	}
+
+	.side-quiet-btn {
+		min-width: 44px;
+		min-height: 44px;
 	}
 
 	body[data-view="page"] .side-inner {

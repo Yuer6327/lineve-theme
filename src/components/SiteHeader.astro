@@ -405,7 +405,7 @@ const noscriptLinks: NavBarLink[] = [
 		if (!searchResults) return;
 		searchSelected = -1;
 		if (!hits.length) {
-			searchResults.innerHTML = `<div class="search-empty">没有找到「${escapeHtml(keyword)}」。换个词试试。</div>`;
+			searchResults.innerHTML = `<div class="search-empty">没有找到「${escapeHtml(keyword)}」。</div>`;
 			return;
 		}
 		searchResults.innerHTML = hits

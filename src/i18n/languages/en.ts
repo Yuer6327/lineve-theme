@@ -43,5 +43,4 @@ export const en: Translation = {
 	[Key.readLater]: "Read Later",
 	[Key.readLaterAdd]: "Add to Read Later",
 	[Key.readLaterRemove]: "Remove from Read Later",
-	[Key.readLaterEmpty]: "No saved articles",
 };
