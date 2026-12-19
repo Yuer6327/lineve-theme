@@ -41,7 +41,6 @@ enum I18nKey {
 	readLater = "readLater",
 	readLaterAdd = "readLaterAdd",
 	readLaterRemove = "readLaterRemove",
-	readLaterEmpty = "readLaterEmpty",
 }
 
 export default I18nKey;

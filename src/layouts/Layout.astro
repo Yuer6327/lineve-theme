@@ -128,7 +128,7 @@ const siteLang = lang.replace("_", "-");
 		<meta name="twitter:title" content={pageTitle}>
 		<meta name="twitter:description" content={description || pageTitle}>
 
-		<meta name="viewport" content="width=device-width" />
+		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 		<meta name="generator" content={Astro.generator} />
 
 		{favicons.map(favicon => (
@@ -217,20 +217,26 @@ const siteLang = lang.replace("_", "-");
 		-->
 		<script is:inline src="/js/curve-loader.js" defer></script>
 
-		{commentConfig.twikoo?.qualityGuard?.enable && hasComment && (
+		{commentConfig.twikoo?.qualityGuard?.enable && (
 			<>
 				{/* Jev 评论质量门禁：拦截提交前判定；关闭 qualityGuard.enable 即整体停用。
-				    仅在真正有评论区的页面加载 —— 全站 46 页里只有 35 篇文章页有 #tcomment，
-				    其余 11 页（首页/归档/关于/友链/项目/留言板等）此前都在白下载这 14.9KB。 */}
+				    配置在每个页面都输出（体积很小）：经 Swup 从没有评论区的页面进入文章页时
+				    head 不会更新，Layout 模块脚本会在初始化 Twikoo 前按这里的 script 地址
+				    补装门禁脚本，保证两种导航方式下提交前预检都生效。
+				    脚本本身仍只在真正有评论区的页面随首屏加载 —— 全站 46 页里只有 35 篇文章页
+				    有 #tcomment，其余 11 页（首页/归档/关于/友链/项目/留言板等）此前都在白下载这 14.9KB。 */}
 				<script
 					is:inline
-					set:html={`window.__tkQualityGuard={"enabled":true,"path":"${commentConfig.twikoo.envPath ?? "/api/twikoo"}","guardPath":"/api/comment-guard"};`}
+					set:html={`window.__tkQualityGuard={"enabled":true,"path":"${commentConfig.twikoo.envPath ?? "/api/twikoo"}","guardPath":"/api/comment-guard","script":"/js/twikoo-comment-guard.js?v=${guardScriptVersion}"};`}
 				></script>
-				<script
-					is:inline
-					src={`/js/twikoo-comment-guard.js?v=${guardScriptVersion}`}
-					defer
-				></script>
+				{hasComment && (
+					<script
+						is:inline
+						src={`/js/twikoo-comment-guard.js?v=${guardScriptVersion}`}
+						data-tk-guard
+						defer
+					></script>
+				)}
 			</>
 		)}
 		{/* 访问统计默认关闭：如需接入，请在此处按环境变量注入自己的统计脚本 */}
@@ -448,15 +454,56 @@ function watchTwikooExpand(tcomment: HTMLElement) {
 	stopTwikooExpand = stop;
 }
 
+// 评论质量门禁脚本的按需补装：首屏 head 只在有评论区的页面输出 <script data-tk-guard>；
+// 经 Swup 从没有评论区的页面进入文章页时 head 不会更新，这里在初始化 Twikoo 前补装，
+// 保证匿名提交始终先过浏览器侧预检（与整页直接进入的行为一致）。
+let commentGuardReady: Promise<void> | null = null;
+function ensureCommentGuard(): Promise<void> {
+	const cfg = (window as any).__tkQualityGuard as { enabled?: boolean; script?: string } | undefined;
+	if (!cfg || cfg.enabled === false) return Promise.resolve();
+	if ((window as any).__tkGuardInstalled) return Promise.resolve();
+	if (commentGuardReady) return commentGuardReady;
+	commentGuardReady = new Promise<void>((resolve) => {
+		let done = false;
+		const finish = () => {
+			if (done) return;
+			done = true;
+			resolve();
+		};
+		let script = document.querySelector<HTMLScriptElement>('script[data-tk-guard]');
+		if (!script) {
+			script = document.createElement('script');
+			script.src = cfg.script || '/js/twikoo-comment-guard.js';
+			script.defer = true;
+			script.setAttribute('data-tk-guard', '');
+			document.head.appendChild(script);
+		}
+		if ((window as any).__tkGuardInstalled) {
+			finish();
+			return;
+		}
+		script.addEventListener('load', finish, { once: true });
+		script.addEventListener('error', finish, { once: true });
+		// 兜底：脚本已缓存/已执行但事件未触达时不让评论初始化一直等待（门禁本身 fail-open）
+		setTimeout(finish, 3000);
+	});
+	return commentGuardReady;
+}
+
 function mountTwikoo(tcomment: HTMLElement) {
-	if (tcomment.hasAttribute('data-twikoo-initialized')) {
+	if (tcomment.hasAttribute('data-twikoo-initialized') || tcomment.hasAttribute('data-twikoo-pending')) {
 		return;
 	}
 	// Swup 可能已经换页，这时旧的容器已脱离文档
 	if (!tcomment.isConnected) {
 		return;
 	}
-	tcomment.setAttribute('data-twikoo-initialized', 'true');
+	// 异步准备（身份预填、补装门禁）期间先占位防止重复挂载；只有真正调用 twikoo.init 时才标记
+	// 已初始化，放弃挂载时释放占位，仍留在页面上的容器之后可以重试挂载
+	tcomment.setAttribute('data-twikoo-pending', 'true');
+	const mountStamp = `m-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+	tcomment.setAttribute('data-twikoo-mount', mountStamp);
+	const releaseMount = () => tcomment.removeAttribute('data-twikoo-pending');
 
 	const path = window.location.pathname;
 	// 清理旧的评论容器内容
@@ -472,9 +519,19 @@ function mountTwikoo(tcomment: HTMLElement) {
 	const guardOn = commentConfig.twikoo?.qualityGuard?.enable !== false;
 	const proxyPath = commentConfig.twikoo?.envPath;
 	const useProxy = guardOn && !!proxyPath && !isLocalDev;
-	const envId = useProxy
-		? `${window.location.origin}${proxyPath}`
-		: (commentConfig.twikoo?.envId ?? '');
+	// 每次挂载生成独立的页面实例令牌，随 envId 的查询参数带给同一实例的全部请求；
+	// 质量门禁据此判断提交是否来自当前页面实例（换页再回到同一文章后，旧实例迟到的提交令牌已过期）。
+	const guardPageToken = useProxy ? `tk-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}` : '';
+	const envId = (() => {
+		if (!useProxy) return commentConfig.twikoo?.envId ?? '';
+		try {
+			const u = new URL(proxyPath as string, window.location.origin);
+			u.searchParams.set('tk-page', guardPageToken);
+			return u.href;
+		} catch {
+			return `${window.location.origin}${proxyPath}`;
+		}
+	})();
 
 	// 统一登录身份预填：登录用户评论免填昵称邮箱（评论头像映射见 startAvatarOverride，对所有读者生效）
 	const applyIdentity = async () => {
@@ -497,7 +554,31 @@ function mountTwikoo(tcomment: HTMLElement) {
 		}
 	};
 
-	applyIdentity().finally(() => {
+	// 真正挂载前复核原页面与原容器：等待身份预填/门禁脚本期间 Swup 可能已经换页，
+	// 旧初始化若继续用旧 path 绑定到新页面的 #tcomment，会把评论挂到错误的文章上。
+	// 地址栏在点击链接的瞬间就会变（内容要等取回后才替换，导航也可能中止），所以不按
+	// location.pathname 判断，而看这个容器是否还挂在本文档里、且没有被换页内容替换掉
+	// （content:replace 会把所有评论容器的 data-twikoo 标记清掉）。
+	const stillCurrent = () =>
+		tcomment.isConnected &&
+		document.getElementById('tcomment') === tcomment &&
+		(tcomment.getAttribute('data-twikoo-mount') ?? '') === mountStamp;
+
+	applyIdentity().finally(async () => {
+		if (!stillCurrent()) {
+			releaseMount();
+			return;
+		}
+		// 只有 Twikoo 实际走同域代理（useProxy）时才补装质量门禁；本地开发直连外部后端时
+		// 不安装，避免门禁把发往外部后端的提交误当成代理请求。
+		if (useProxy) await ensureCommentGuard();
+		if (!stillCurrent()) {
+			releaseMount();
+			return;
+		}
+		releaseMount();
+		tcomment.setAttribute('data-twikoo-initialized', 'true');
+		if (useProxy) (window as any).__tkCommentPage = guardPageToken;
 		twikoo.init({
 			envId: envId,
 			el: '#tcomment',
@@ -673,7 +754,7 @@ function initTwikoo() {
 	if (!tcomment) {
 		return;
 	}
-	if (tcomment.hasAttribute('data-twikoo-initialized')) {
+	if (tcomment.hasAttribute('data-twikoo-initialized') || tcomment.hasAttribute('data-twikoo-pending')) {
 		return;
 	}
 
@@ -768,6 +849,14 @@ async function getFingerprint() {
 	return fp;
 }
 
+// 反应数量同时写进可见计数和 aria-describedby 关联的隐藏描述（读屏用户可听到动态数量）
+function setReactionCount(btn: HTMLButtonElement, countEl: Element, value: number) {
+	countEl.textContent = String(value);
+	const descId = btn.getAttribute('aria-describedby');
+	const desc = descId ? document.getElementById(descId) : null;
+	if (desc) desc.textContent = `${value} 人`;
+}
+
 async function initReactions() {
 	const container = document.getElementById('post-reactions');
 	if (!container || container.dataset.initialized === 'true') return;
@@ -822,7 +911,7 @@ async function initReactions() {
 			btn.disabled = false;
 			const countEl = btn.querySelector('.reaction-count')!;
 			const count = counts[emoji] || 0;
-			countEl.textContent = String(count);
+			setReactionCount(btn, countEl, count);
 
 			if (userVotes.has(emoji)) {
 				btn.classList.add('voted');
@@ -840,9 +929,8 @@ async function initReactions() {
 
 				// Optimistic UI
 				btn.classList.toggle('voted', adding);
-				const prevText = countEl.textContent;
-				const current = parseInt(prevText) || 0;
-				countEl.textContent = String(Math.max(0, adding ? current + 1 : current - 1));
+				const prevCount = parseInt(countEl.textContent || '', 10) || 0;
+				setReactionCount(btn, countEl, Math.max(0, adding ? prevCount + 1 : prevCount - 1));
 
 				try {
 					let ok: boolean;
@@ -881,12 +969,12 @@ async function initReactions() {
 						localStorage.setItem('reactions_votes', JSON.stringify(cache));
 					} else {
 						btn.classList.toggle('voted', !adding);
-						countEl.textContent = prevText;
+						setReactionCount(btn, countEl, prevCount);
 					}
 				} catch (e) {
 					if ((e as Error).name === 'AbortError') return;
 					btn.classList.toggle('voted', !adding);
-					countEl.textContent = prevText;
+					setReactionCount(btn, countEl, prevCount);
 				} finally {
 					btn.classList.remove('pending');
 				}
@@ -1374,11 +1462,46 @@ function initGithubCharts() {
 	});
 }
 
+// ===================== 受限文章评论区 / 反应区门禁 =====================
+// 受限文章（password / access）构建期只输出解锁提示与 <template>（见 posts/[...slug].astro），
+// 解锁前 DOM 里没有 #post-reactions / #tcomment，因此 initReactions / initTwikoo 不会发请求。
+// 各门禁解密成功后把已通过的层记入 window.__postUnlockState 并调用 __applyPostUnlock；
+// 需要的层全部通过后，把模板内容注入回 .post-main 并补跑一次初始化。
+function revealLockedPostExtras(opts: { init?: boolean } = {}) {
+	const placeholder = document.querySelector<HTMLElement>('[data-post-locked-extras]');
+	if (!placeholder || placeholder.dataset.revealed === '1') return;
+	const state = ((window as any).__postUnlockState?.[window.location.pathname] ?? {}) as {
+		access?: boolean;
+		password?: boolean;
+	};
+	const needAccess = placeholder.dataset.needAccess === '1';
+	const needPassword = placeholder.dataset.needPassword === '1';
+	if ((needAccess && !state.access) || (needPassword && !state.password)) return;
+	const template = placeholder.querySelector<HTMLTemplateElement>('template[data-post-locked-template]');
+	if (!template) return;
+	placeholder.dataset.revealed = '1';
+	placeholder.replaceWith(template.content.cloneNode(true));
+	// 解锁前 init()/page:view 已跑过初始化（那时没有评论区/反应区），这里补跑；
+	// 初始化流程自身会调用时传 { init: false }，避免重复注册 Twikoo 观察器。
+	if (opts.init !== false) {
+		setTimeout(() => {
+			initTwikoo();
+		}, 100);
+		initReactions();
+	}
+}
+(window as any).__applyPostUnlock = () => {
+	revealLockedPostExtras();
+};
+
 function init() {
 	// disableAnimation()()		// TODO
 	installGithubImageRescue();
 	loadTheme();
 	loadHue();
+	// 受限文章若在模块执行前就已完成门禁（如 localStorage 自动解锁），在这里补注入评论区/反应区；
+	// 随后的 initTwikoo/initReactions 会正常初始化刚注入的节点。
+	revealLockedPostExtras({ init: false });
 	// 延迟初始化 Twikoo，等待脚本加载完成
 	setTimeout(() => {
 		initTwikoo()
@@ -1407,6 +1530,20 @@ const setup = () => {
 	window.swup.hooks.on('visit:abort', clearSwupWaiting)
 	// 切页时断开评论「查看更多」的观察器与 keydown 监听
 	window.swup.hooks.on('content:replace', () => {
+		// 新页面内容真正替换旧 DOM 时才让旧评论实例的页面令牌失效：
+		// visit:start 到 content:replace 之间旧评论框仍留在页面上、访客仍可操作（导航也可能中止），
+		// 提前作废会让这期间发出的评论被门禁误判为「页面已切换」。
+		(window as any).__tkCommentPage = ''
+		// 还挂在页面上的旧评论容器（例如异步挂载还没完成就被 Swup 换过页、又经页面缓存回到同一
+		// 地址）：清掉挂载标记，新内容里的容器才能重新走挂载；仍带 pending 占位且已不在文档里的
+		// 旧容器无需处理（占位随节点一起丢弃）。
+		document
+			.querySelectorAll('[data-twikoo-mount],[data-twikoo-initialized],[data-twikoo-pending]')
+			.forEach((el) => {
+				el.removeAttribute('data-twikoo-mount')
+				el.removeAttribute('data-twikoo-initialized')
+				el.removeAttribute('data-twikoo-pending')
+			})
 		stopTwikooExpand?.()
 		stopAvatarOverride()
 	}, { before: true })
@@ -1484,6 +1621,11 @@ const setup = () => {
 	// 离开文档前还原：F5 刷新与从外站返回由浏览器原生恢复滚动位置
 	window.addEventListener("pagehide", () => { history.scrollRestoration = "auto" })
 	window.swup.hooks.on('visit:start', (visit: {to: {url: string}, animation: {wait: boolean}, history: {popstate: boolean}, trigger: { el?: Element }, scroll: { reset: boolean }}) => {
+		// 切页时清除目标路径上一次的解锁记录，确保新页面门禁通过后才展示评论区/反应区
+		try {
+			const destPath = new URL(visit.to.url, location.origin).pathname;
+			if ((window as any).__postUnlockState) delete (window as any).__postUnlockState[destPath];
+		} catch {}
 		// 等新页面内容取回后再播退场动画：期间旧内容保持可见，消灭 swup 导航的整块空白
 		// （fetch 在点击瞬间就已并行发出，这里只是把淡出推迟到数据就绪；缓存命中时零等待）
 		if (!visit.history.popstate) {
@@ -1536,6 +1678,8 @@ const setup = () => {
 			heightExtend.classList.remove('hidden')
 		}
 		document.body.dataset.view = location.pathname.startsWith("/posts/") ? "post" : "page"
+		// 若本页在换页脚本前已有解锁记录，补注入评论区/反应区；随后统一的初始化会处理刚注入的节点。
+		revealLockedPostExtras({ init: false })
 
 		// 文章页：让「回到文字」链接指向来处
 		const backRecord = readBackRecord()

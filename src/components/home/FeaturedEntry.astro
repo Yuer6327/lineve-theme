@@ -1,4 +1,6 @@
 ---
+import I18nKey from "../../i18n/i18nKey";
+import { i18n } from "../../i18n/translation";
 import ImageWrapper from "../misc/ImageWrapper.astro";
 
 interface Props {
@@ -15,6 +17,8 @@ interface Props {
 
 const { href, title, iso, date, meta, quote, lead, cover, coverBasePath } =
 	Astro.props;
+// 文章 schema 允许空标题：箭头是 aria-hidden，标题为空时链接会没有可访问名称，回退为「无标题」
+const linkText = title.trim() ? title : i18n(I18nKey.untitled);
 ---
 
 <article class="entry">
@@ -25,10 +29,9 @@ const { href, title, iso, date, meta, quote, lead, cover, coverBasePath } =
 	</div>
 	<div class="entry-main">
 		<div class="entry-text">
-			<h2><a href={href}>{title}</a></h2>
+			<h2><a href={href}>{linkText}<span class="entry-arrow" aria-hidden="true">↗</span></a></h2>
 			{quote && <p class="entry-quote">{quote}</p>}
 			{lead && <p class="entry-lead">{lead}</p>}
-			<a class="read-link" href={href}>从这里开始读 <span aria-hidden="true">↗</span></a>
 		</div>
 		{cover && (
 			<a class="entry-cover" href={href} tabindex="-1" aria-hidden="true">

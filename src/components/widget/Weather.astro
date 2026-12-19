@@ -1,4 +1,5 @@
 ---
+import { Icon } from "astro-icon/components";
 import { weatherConfig } from "../../config";
 import I18nKey from "../../i18n/i18nKey";
 import { i18n } from "../../i18n/translation";
@@ -21,13 +22,17 @@ import WidgetLayout from "./WidgetLayout.astro";
             </div>
             <div class="side-weather-foot">
                 <span id="weather-city" class="side-sub">--</span>
-                <button id="weather-settings-btn" type="button" class="side-quiet-btn" aria-label="设置位置">设置</button>
+                <button id="weather-settings-btn" type="button" class="side-quiet-btn" aria-label="设置位置" title="设置位置">
+                    <Icon name="fa6-solid:gear" aria-hidden="true" />
+                    <span aria-hidden="true">设置</span>
+                </button>
             </div>
             <div id="weather-hint" class="hidden side-sub weather-hint" role="status"></div>
         </div>
         <div id="weather-settings" class:list={[{ hidden: weatherConfig.autoLocate }]}>
-            <button id="weather-geolocate-btn" type="button" class="side-btn">
-                精确定位
+            <button id="weather-geolocate-btn" type="button" class="side-btn" aria-label="精确定位" title="精确定位">
+                <Icon name="fa6-solid:location-crosshairs" aria-hidden="true" />
+                <span aria-hidden="true">精确定位</span>
             </button>
             <div class="side-weather-search">
                 <input id="weather-city-input" type="text" placeholder="搜索城市" aria-label="搜索城市" />
@@ -497,7 +502,7 @@ import {
     function preciseFailed() {
         if (state.weather) {
             showDisplay(state.weather);
-            showHint("没有拿到精确位置，已保留大致位置");
+            showHint("精确定位失败，已保留之前的天气");
         } else {
             showError("没有拿到精确位置，可以搜索城市");
         }
