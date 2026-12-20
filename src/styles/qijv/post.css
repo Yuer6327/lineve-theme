@@ -130,7 +130,10 @@
 .post-action {
 	display: inline-flex;
 	align-items: center;
+	justify-content: center;
 	gap: 6px;
+	/* 图标按钮的可见图标只有 15px；用 44px 最小宽度保证触控热区足够大 */
+	min-width: 44px;
 	min-height: 44px;
 	padding: 0;
 	font-size: 11px;
@@ -141,22 +144,25 @@
 	color: var(--ink);
 }
 
-.readlater-label-saved {
+.post-action svg {
+	width: 15px;
+	height: 15px;
+}
+
+.readlater-icon-saved {
 	display: none;
 }
 
 .readlater-btn.saved {
 	color: var(--accent);
-	text-decoration: underline;
-	text-underline-offset: 6px;
 }
 
-.readlater-btn.saved .readlater-label-default {
+.readlater-btn.saved .readlater-icon-default {
 	display: none;
 }
 
-.readlater-btn.saved .readlater-label-saved {
-	display: inline;
+.readlater-btn.saved .readlater-icon-saved {
+	display: inline-block;
 }
 
 .share-btn.success {
@@ -225,13 +231,6 @@
 #toc-inner-wrapper {
 	-webkit-mask-image: none;
 	mask-image: none;
-}
-
-.toc-label {
-	display: block;
-	margin-bottom: 4px;
-	font-size: 10px;
-	color: var(--muted);
 }
 
 .toc a {
@@ -379,15 +378,37 @@
 }
 
 .post-asset-action {
+	display: inline-flex;
+	align-items: center;
 	flex: none;
-	font-size: 11px;
 	color: var(--muted);
-	text-decoration: underline;
-	text-underline-offset: 0.18em;
+}
+
+.post-asset-action svg {
+	width: 13px;
+	height: 13px;
 }
 
 .post-asset-link:hover .post-asset-action {
 	color: var(--accent);
+}
+
+/* ---------- 受限文章解锁前提示 ---------- */
+
+.post-locked-extras {
+	padding: 24px 0;
+	border-top: 1px solid var(--line);
+}
+
+.post-locked-extras-hint {
+	display: flex;
+	align-items: center;
+	color: var(--muted);
+}
+
+.post-locked-extras-hint svg {
+	width: 12px;
+	height: 12px;
 }
 
 /* ---------- 反应 ---------- */
@@ -395,12 +416,6 @@
 .post-reactions {
 	padding: 24px 0;
 	border-top: 1px solid var(--line);
-}
-
-.reactions-label {
-	margin-bottom: 8px;
-	font-size: 11px;
-	color: var(--muted);
 }
 
 .reactions-container {
@@ -688,10 +703,6 @@
 		gap: 0 22px;
 	}
 
-	.toc-label {
-		width: 100%;
-	}
-
 	.toc a,
 	.toc a[data-depth="1"] {
 		margin: 4px 0;
@@ -732,6 +743,12 @@
 
 	.post-meta-line {
 		gap: 0 16px;
+	}
+
+	/* iOS Safari：font-size < 16px 的输入框聚焦时会自动放大页面；
+	   门禁输入框桌面端保持 14px，仅移动端提到 16px。 */
+	.gate-input {
+		font-size: 16px;
 	}
 }
 

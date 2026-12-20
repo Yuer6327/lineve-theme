@@ -1,36 +1,39 @@
 ---
 interface Props {
-    slug: string;
+	slug: string;
 }
 const { slug } = Astro.props;
+
+// 按钮的 aria-label 只含反应类型（会覆盖按钮内文字作为无障碍名称），
+// 动态数量改由 aria-describedby 关联的隐藏描述文本暴露，initReactions 同步更新它。
+const reactions = [
+	{ emoji: "👍", label: "赞" },
+	{ emoji: "❤️", label: "喜欢" },
+	{ emoji: "😮", label: "惊讶" },
+	{ emoji: "🎉", label: "庆祝" },
+	{ emoji: "🤔", label: "思考" },
+	{ emoji: "👀", label: "围观" },
+];
 ---
 
 <div id="post-reactions" class="post-reactions" data-post-slug={slug} data-initialized="false">
-    <p class="reactions-label">读到这里，想说点什么？</p>
-    <div class="reactions-container">
-        <button class="reaction-btn" data-emoji="👍" disabled>
-            <span class="reaction-emoji" aria-hidden="true">👍</span>
-            <span class="reaction-count">·</span>
-        </button>
-        <button class="reaction-btn" data-emoji="❤️" disabled>
-            <span class="reaction-emoji" aria-hidden="true">❤️</span>
-            <span class="reaction-count">·</span>
-        </button>
-        <button class="reaction-btn" data-emoji="😮" disabled>
-            <span class="reaction-emoji" aria-hidden="true">😮</span>
-            <span class="reaction-count">·</span>
-        </button>
-        <button class="reaction-btn" data-emoji="🎉" disabled>
-            <span class="reaction-emoji" aria-hidden="true">🎉</span>
-            <span class="reaction-count">·</span>
-        </button>
-        <button class="reaction-btn" data-emoji="🤔" disabled>
-            <span class="reaction-emoji" aria-hidden="true">🤔</span>
-            <span class="reaction-count">·</span>
-        </button>
-        <button class="reaction-btn" data-emoji="👀" disabled>
-            <span class="reaction-emoji" aria-hidden="true">👀</span>
-            <span class="reaction-count">·</span>
-        </button>
+    <div class="reactions-container" role="group" aria-label="文章反应">
+        {reactions.map(({ emoji, label }, index) => (
+            <button
+                class="reaction-btn"
+                data-emoji={emoji}
+                aria-label={label}
+                aria-describedby={`reaction-count-desc-${index}`}
+                disabled
+            >
+                <span class="reaction-emoji" aria-hidden="true">{emoji}</span>
+                <span class="reaction-count" aria-hidden="true">·</span>
+            </button>
+        ))}
     </div>
+    {reactions.map((_, index) => (
+        <span id={`reaction-count-desc-${index}`} class="visually-hidden" data-reaction-desc>
+            数量加载中
+        </span>
+    ))}
 </div>

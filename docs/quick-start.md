@@ -33,7 +33,7 @@ pnpm install
 pnpm dev
 ```
 
-终端会显示本地地址，通常是 `http://localhost:4321/`。用浏览器打开它，你会看到带示例文章、占位头像和占位横幅的示例站点。按 `Ctrl + C` 可以停止服务。
+终端会显示本地地址，通常是 `http://localhost:4321/`。用浏览器打开它，你会看到带示例文章、占位头像与占位图片的示例站点。按 `Ctrl + C` 可以停止服务。
 
 > 第一次 `pnpm install` 需要联网下载依赖包；之后可以离线开发。
 
@@ -41,7 +41,7 @@ pnpm dev
 
 只需要改几个文件，都是纯文本，用任何编辑器（VS Code、记事本等）打开即可：
 
-1. **`src/config.ts`**：把 `title`、`subtitle`、`tagline`、`homeOpening` 里的占位文字改成你的博客名与开场句；把 `profileConfig` 的 `name`、`bio`、`avatar`、社交链接改成你的信息。逐项解释见 [configuration.md](configuration.md)。
+1. **`src/config.ts`**：把 `title`、`subtitle`、`tagline` 里的占位文字改成你的博客名与副标题；把 `profileConfig` 的 `name`、`bio`、`avatar`、社交链接改成你的信息。逐项解释见 [configuration.md](configuration.md)。
 2. **替换图片与示例内容**：
    - 头像：用你的图片替换 `public/assets/images/avatar-placeholder.png`（或放到 `public/assets/images/` 并修改 `profileConfig.avatar`）。
    - 示例文章：`src/content/posts/` 里的三篇示例文章（`hello-world.md`、`markdown-showcase.md`、`mermaid-demo.md`）可以删除或改成你自己的文章；它们也正好演示了代码块、公式、Mermaid、GitHub 卡片等写法。

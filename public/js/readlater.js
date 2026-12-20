@@ -51,7 +51,7 @@
     // 监听器绑定一次即可（2026-11 审查 R2-A 指出的既有问题，顺带治理）。
     function renderReadLaterSidebar() {
         var listEl = document.getElementById('read-later-list');
-        var emptyEl = document.getElementById('read-later-empty');
+        var widget = document.querySelector('widget-layout[data-id="read-later"]');
         if (!listEl) return;
         var items = window.ReadLaterStore.getList();
 
@@ -92,10 +92,10 @@
 
         if (items.length === 0) {
             listEl.innerHTML = '';
-            if (emptyEl) emptyEl.classList.remove('hidden');
+            if (widget) widget.classList.add('is-empty');
             return;
         }
-        if (emptyEl) emptyEl.classList.add('hidden');
+        if (widget) widget.classList.remove('is-empty');
 
         listEl.innerHTML = items.map(function(item) {
             return '<a href="' + item.url + '" data-slug="' + item.slug + '" ' +

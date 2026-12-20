@@ -2,10 +2,10 @@
 import path from "node:path";
 import type { Page } from "astro";
 import type { CollectionEntry } from "astro:content";
+import { siteConfig } from "../config";
 import { getEntrySlug } from "../utils/content-utils";
 import { getDir, getPostUrlBySlug } from "../utils/url-utils";
 import FeaturedEntry from "./home/FeaturedEntry.astro";
-import HomeIntro from "./home/HomeIntro.astro";
 import HomePager from "./home/HomePager.astro";
 import PostRow from "./home/PostRow.astro";
 
@@ -76,7 +76,8 @@ const rows = featured ? views.filter((post) => post !== featured) : views;
 
 {isFirstPage ? (
 	<>
-		<HomeIntro />
+		{/* 首页没有可见的介绍大标题，但读屏用户仍需要一个一级标题来定位首页 */}
+		<h1 class="visually-hidden">{siteConfig.title}</h1>
 		{featured && (
 			<FeaturedEntry
 				href={featured.href}
@@ -92,7 +93,6 @@ const rows = featured ? views.filter((post) => post !== featured) : views;
 		)}
 		{rows.length > 0 && (
 			<section class="more" aria-label="继续阅读">
-				<div class="more-label">再往下，还有一些记录</div>
 				{rows.map((post) => (
 					<PostRow
 						href={post.href}
@@ -109,7 +109,7 @@ const rows = featured ? views.filter((post) => post !== featured) : views;
 	</>
 ) : (
 	<>
-		<h1 class="page-note">继续读<b>第 {page.currentPage} 页</b></h1>
+		<h1 class="page-note">第 {page.currentPage} 页</h1>
 		<section class="more" aria-label="文章列表">
 			{rows.map((post) => (
 				<PostRow

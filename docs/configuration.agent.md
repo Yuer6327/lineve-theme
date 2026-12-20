@@ -50,9 +50,9 @@ Paths in `src/config.ts` use the exported object names. Types are TypeScript typ
 | Site title | `siteConfig.title` | `string` | `"Your Blog"` | Browser title, RSS title, page metadata. |
 | Site subtitle | `siteConfig.subtitle` | `string` | `"你的副标题：一句话介绍这个站点"` | Site description / RSS description. |
 | Header tagline | `siteConfig.tagline` | `string` | `"记录与思考"` | Small subtitle beside site mark in header. |
-| Home opening lead | `siteConfig.homeOpening.lead` | `string` | `"把想法，"` | First half of homepage opening sentence (ink color). |
-| Home opening accent | `siteConfig.homeOpening.accent` | `string` | `"慢慢写下来。"` | Second half with accent underline. |
-| Home edition label | `siteConfig.homeEdition` | `string` | `"WRITING & MAKING"` | Small English label right of opening; `""` hides it. |
+| Home opening lead | `siteConfig.homeOpening.lead` | `string` | `"把想法，"` | Deprecated / no effect: the homepage no longer renders the opening heading (HomeIntro was removed); field kept for config type compatibility. |
+| Home opening accent | `siteConfig.homeOpening.accent` | `string` | `"慢慢写下来。"` | Deprecated / no effect: same as above; changing it does not change the homepage. |
+| Home edition label | `siteConfig.homeEdition` | `string` | `"WRITING & MAKING"` | Deprecated / no effect: the homepage no longer renders this label; field kept for config type compatibility. |
 | Site language | `siteConfig.lang` | `"en" \| "zh_CN" \| "ja" \| "ko" \| "es" \| "th" \| "vi" \| "tr" \| "id"` | `"zh_CN"` | `<html lang>` and RSS language; UI copy is mainly Simplified Chinese. Also sets Pagefind index language for posts whose frontmatter omits `lang`; frontmatter `lang` overrides it per post. Example posts omit `lang` (follow site language); if you set `lang` in your own posts, update those values when changing `siteConfig.lang`. |
 | Legacy accent hue | `siteConfig.themeColor.hue` | `number` | `172` | Injects `--hue`; does not change Lineve accent color (edit `src/styles/qijv/tokens.css` instead). |
 | Hide color picker | `siteConfig.themeColor.fixed` | `boolean` | `true` | `true` hides visitor color picker; keep `true`. |

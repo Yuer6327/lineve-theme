@@ -181,6 +181,10 @@ jobs:
 
 ## 部署后检查清单
 
+- [ ] `src/config.ts` 里的占位文字（站名、副标题、简介、头像与社交链接）已换成你自己的内容。
+- [ ] 占位图片已替换：`public/favicon.ico`、`public/apple-touch-icon.png`、`public/assets/images/avatar-placeholder.png`（头像）与 `public/assets/images/sample-cover.png`（示例封面）；不用的示例文章或图片可以一并删除。
+- [ ] `package.json` 里的占位字段（`author`、`repository`、`homepage`、`bugs`）已改成你自己的信息（不需要的字段可以删除）。
+- [ ] 仓库里没有真实邮箱、密钥或未公开信息。
 - [ ] 首页、归档、关于页能打开，封面与头像正常显示（不是裂图）。
 - [ ] 深色默认显示正常；页头主题按钮能在深色 / 跟随系统 / 浅色之间切换。
 - [ ] 刷新文章页后，搜索能搜到文章（说明 `pagefind` 索引生成成功）。

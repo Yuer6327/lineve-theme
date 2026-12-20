@@ -58,7 +58,7 @@ import Weather from "./Weather.astro";
 		const isOpen = () => body.classList.contains("side-open");
 
 		const syncSide = () => {
-			side.inert = view === "post" && !isOpen();
+			side.inert = view === "post" && !isOpen() && window.innerWidth > 1099;
 			tab.setAttribute("aria-expanded", String(view === "post" && isOpen()));
 		};
 
@@ -74,7 +74,10 @@ import Weather from "./Weather.astro";
 
 		// 文章页抽屉 overflow: hidden，内容随页面滚动做 translateY（滚轮永远滚动页面）。
 		const syncSideScroll = () => {
-			if (view !== "post") {
+			// 移动端（≤1099px）侧栏不再是 fixed 抽屉，已随页面正常内联滚动，
+			// 不需要（也不能）再叠加这段只为抽屉窗口效果服务的 translateY，
+			// 否则会跟 shell.css 里刚内联出来的侧栏打架，造成内容跳动。
+			if (view !== "post" || window.innerWidth <= 1099) {
 				sideInner.style.transform = "";
 				return;
 			}
@@ -84,6 +87,7 @@ import Weather from "./Weather.astro";
 		};
 
 		const syncAll = () => {
+			if (window.innerWidth <= 1099 && isOpen()) closeSide(false);
 			syncSide();
 			syncSideFit();
 			syncSideScroll();
@@ -144,6 +148,21 @@ import Weather from "./Weather.astro";
 		});
 
 		window.addEventListener("resize", syncAll);
+
+		// 侧栏内容高度变化（标签 / 分类展开收起、稍后再读列表增减等）时重新适配：
+		// 文章页抽屉是 fixed + overflow:hidden，不重算 translateY 的话，展开后的新内容会被裁切。
+		// 窄屏（≤1099px）下 syncSideScroll 会清空位移，保持内联随页面滚动。
+		if (typeof ResizeObserver !== "undefined") {
+			let lastInnerHeight = -1;
+			const sideInnerObserver = new ResizeObserver(() => {
+				const h = sideInner.scrollHeight;
+				if (h === lastInnerHeight) return;
+				lastInnerHeight = h;
+				syncSideFit();
+				syncSideScroll();
+			});
+			sideInnerObserver.observe(sideInner);
+		}
 
 		let ticking = false;
 		window.addEventListener(

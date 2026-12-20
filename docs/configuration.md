@@ -8,7 +8,7 @@
 
 ## 一、先认识要改的几种文件
 
-- `src/config.ts`：站点名字、开场白、导航、个人资料、目录、评论等总设置。
+- `src/config.ts`：站点名字、首页文案、导航、个人资料、目录、评论等总设置。
 - `src/config/links.ts`：友链页里展示的朋友列表。
 - `src/config/projects.ts`：项目页里展示的作品列表。
 - `src/content/posts/`：每一篇文章是一个 `.md` 文本文件，文件开头用 `---` 包起来的部分写标题、日期、封面等。
@@ -19,7 +19,7 @@
 
 下面按主题逐项说明怎么改。
 
-## 二、站点名字与首页开场白（`src/config.ts` 的 `siteConfig`）
+## 二、站点名字与首页文案（`src/config.ts` 的 `siteConfig`）
 
 在 `src/config.ts` 里找到 `export const siteConfig`，你会看到：
 
@@ -46,8 +46,8 @@ export const siteConfig: SiteConfig = {
 - `title`：网站名称，显示在浏览器标签、RSS 订阅标题等地方。把 `"Your Blog"` 换成你的名字。
 - `subtitle`：一句话介绍，用在搜索引擎与 RSS 的描述里。
 - `tagline`：页头站名旁边的小副标题，越短越好。
-- `homeOpening.lead` 与 `homeOpening.accent`：首页大字的开场白。`lead` 是前半句，`accent` 是后半句并带一条主色下划线；两句连起来读。
-- `homeEdition`：开场白右边的小号英文装饰字；不想要就改成空字符串 `""`。
+- `homeOpening.lead` 与 `homeOpening.accent`：**已停用**。旧版首页大字的开场白；当前首页不再渲染开场白，修改这两项不会生效（字段保留仅为兼容旧配置）。
+- `homeEdition`：**已停用**。旧版开场白旁的小号英文装饰字；当前首页不再显示，修改不会生效（字段保留仅为兼容旧配置）。
 - `lang`：网页语言。中文站点保持 `"zh_CN"` 即可，也可选 `en`、`ja`、`ko` 等。修改 `siteConfig.lang` 后，文章开头单独写的 `lang` 会决定 Pagefind 搜索索引按哪种语言处理；示例文章没有写 `lang`，会自动跟随站点语言；如果你自己的文章写了 `lang`，修改站点语言时请把这些文章的 `lang` 一并改掉，否则搜索索引的语言会不一致。
 
 ### 外观与阅读设置
@@ -169,7 +169,7 @@ image: /assets/images/sample-cover.png
 - `lang`：单独指定这篇文章的语言（可选）。
 - `aiRating`、`assets` 是内部保留字段，普通写文章不用填写。
 
-文章正文里的标题请从 `##` 开始写，目录会自动收集它们。`password`、`access` 是受限文章用的字段，当前纯静态主题没有配套后端校验，普通文章不要填写。
+文章正文里的标题请从 `##` 开始写，目录会自动收集它们。`password`、`access` 是受限文章用的字段，当前纯静态主题没有配套后端校验，普通文章不要填写。受限文章（`password` / `access`）不显示评论区：受限文章的评论读写需要服务端按路径做授权校验（例如自建评论代理），纯静态主题不包含这部分；请不要通过自建代理为受限文章开放评论，除非代理已对受限文章路径的评论读取和提交完成服务端授权。
 
 ## 八、环境变量（`.env`，可选）
 
