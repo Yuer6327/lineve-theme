@@ -31,7 +31,7 @@ export async function GET(context: APIContext) {
 		title: `${categoryName} - ${siteConfig.title}`,
 		description: siteConfig.subtitle || "No description",
 		site: context.site ?? "https://fuwari.vercel.app",
-		items: buildFeedItems(filtered),
+		items: buildFeedItems(filtered, context.site),
 		customData: `<language>${siteConfig.lang}</language>`,
 	});
 }
