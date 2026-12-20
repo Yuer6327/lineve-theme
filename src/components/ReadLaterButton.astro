@@ -1,4 +1,6 @@
 ---
+import { Icon } from "astro-icon/components";
+
 interface Props {
     slug: string;
     title: string;
@@ -18,9 +20,10 @@ const className = Astro.props.class || "";
         data-title={title}
         data-url={url}
         aria-label="稍后再读"
+        title="稍后再读"
     >
-        <span class="readlater-label readlater-label-default">稍后读</span>
-        <span class="readlater-label readlater-label-saved">已存</span>
+        <Icon name="fa6-regular:bookmark" class="readlater-icon-default" aria-hidden="true" />
+        <Icon name="fa6-solid:bookmark" class="readlater-icon-saved" aria-hidden="true" />
     </button>
 </div>
 
@@ -60,7 +63,7 @@ const className = Astro.props.class || "";
             },
             renderSidebar: function() {
                 var listEl = document.getElementById('read-later-list');
-                var emptyEl = document.getElementById('read-later-empty');
+                var widget = document.querySelector('widget-layout[data-id="read-later"]');
                 if (!listEl) return;
                 var items = this.getList();
                 function timeAgo(ts) {
@@ -76,10 +79,10 @@ const className = Astro.props.class || "";
                 }
                 if (items.length === 0) {
                     listEl.innerHTML = '';
-                    if (emptyEl) emptyEl.classList.remove('hidden');
+                    if (widget) widget.classList.add('is-empty');
                     return;
                 }
-                if (emptyEl) emptyEl.classList.add('hidden');
+                if (widget) widget.classList.remove('is-empty');
                 listEl.innerHTML = items.map(function(item) {
                     return '<a href="' + item.url + '" data-slug="' + item.slug + '" ' +
                         'class="read-later-item">' +

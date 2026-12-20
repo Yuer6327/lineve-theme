@@ -119,7 +119,7 @@ onMount(async () => {
 	{/if}
 
 	{#if groups.length === 0}
-		<p class="archive-empty">这里还没有记录。</p>
+		<p class="archive-empty">暂无记录</p>
 	{:else}
 		{#each groups as group}
 			<section class="archive-year">

@@ -1,4 +1,5 @@
 ---
+import { Icon } from "astro-icon/components";
 import I18nKey from "../../i18n/i18nKey";
 import { i18n } from "../../i18n/translation";
 import { getTagList } from "../../utils/content-utils";
@@ -6,14 +7,88 @@ import { getTagUrl } from "../../utils/url-utils";
 import ButtonTag from "../control/ButtonTag.astro";
 import WidgetLayout from "./WidgetLayout.astro";
 
-const tags = await getTagList();
+const tags = (await getTagList()).sort(
+	(a, b) => b.count - a.count || a.name.toLowerCase().localeCompare(b.name.toLowerCase()),
+);
 ---
 <WidgetLayout name={i18n(I18nKey.tags)} id="tags" isCollapsed={false}>
-    <div class="side-tags">
+    <div class="side-tags is-collapsed" data-side-tags>
         {tags.map(t => (
             <ButtonTag href={getTagUrl(t.name)} count={t.count} label={`查看所有带 ${t.name.trim()} 标签的文章`}>
                 {t.name.trim()}
             </ButtonTag>
         ))}
     </div>
+    {tags.length > 0 && (
+        <button type="button" class="side-expand" data-side-expand="tags" aria-expanded="false" aria-label="展开全部标签" hidden>
+            <Icon name="fa6-solid:chevron-down" />
+        </button>
+    )}
 </WidgetLayout>
+
+<script>
+    // 标签按行折叠：默认只露前 3 行，超出部分手动展开。
+    // 行数取决于容器宽度（列表页 272px / 文章页抽屉 328px / 窄屏整栏），
+    // 所以用 ResizeObserver 在宽度变化时重新量测。
+    function initTagCollapse() {
+        const container = document.querySelector<HTMLElement>("[data-side-tags]");
+        const btn = document.querySelector<HTMLButtonElement>('[data-side-expand="tags"]');
+        if (!container || !btn) return;
+
+        const items = Array.from(container.querySelectorAll<HTMLElement>(":scope > a"));
+        if (items.length === 0) return;
+
+        const MAX_ROWS = 3;
+        let expanded = false;
+
+        const measure = () => {
+            if (container.clientWidth === 0) return;
+            // 量测前先让全部标签参与布局，否则隐藏项没有盒子，算不出所在行
+            container.classList.remove("is-collapsed");
+            const rowTops: number[] = [];
+            const tops = items.map((item) => Math.round(item.getBoundingClientRect().top));
+            for (const top of tops) {
+                if (!rowTops.some((t) => Math.abs(t - top) <= 1)) rowTops.push(top);
+            }
+            rowTops.sort((a, b) => a - b);
+
+            let overflow = false;
+            items.forEach((item, i) => {
+                const row = rowTops.findIndex((t) => Math.abs(t - tops[i]) <= 1);
+                const isOverflow = row >= MAX_ROWS;
+                item.classList.toggle("is-overflow", isOverflow);
+                if (isOverflow) overflow = true;
+            });
+
+            btn.hidden = !overflow;
+            container.classList.toggle("is-collapsed", overflow && !expanded);
+            btn.setAttribute("aria-expanded", String(overflow && expanded));
+            btn.setAttribute("aria-label", expanded ? "收起标签" : "展开全部标签");
+        };
+
+        btn.addEventListener("click", () => {
+            expanded = !expanded;
+            measure();
+        });
+
+        if (typeof ResizeObserver !== "undefined") {
+            let lastWidth = -1;
+            const ro = new ResizeObserver(() => {
+                const width = container.clientWidth;
+                if (width === lastWidth) return;
+                lastWidth = width;
+                measure();
+            });
+            ro.observe(container);
+        } else {
+            window.addEventListener("resize", measure);
+        }
+        document.fonts?.ready.then(measure);
+        measure();
+    }
+
+    if (!(window as any).__sideTagCollapseInit) {
+        (window as any).__sideTagCollapseInit = true;
+        initTagCollapse();
+    }
+</script>

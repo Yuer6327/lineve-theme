@@ -1,80 +1,79 @@
-# Lineve
+<h1 align="center">Lineve</h1>
 
-A quiet, typography-first Astro blog theme for writers. Built on top of Fuwari, it keeps the calm reading experience: dark by default, a single restrained accent colour, serif reading text, clean article layouts, code blocks, math, Mermaid diagrams, GitHub cards, and a responsive sidebar.
+<p align="center">
+  <strong>安静、清晰、以文字为主的中文个人博客主题</strong><br />
+  基于 <a href="https://astro.build">Astro</a> 与 <a href="https://github.com/saicaca/fuwari">Fuwari</a> 改造 · 纯静态 · 零后端即可运行
+</p>
 
-> 面向中文写作者的个人博客主题：安静、清晰、以文字为主。基于 [Fuwari](https://github.com/saicaca/fuwari) 改造，纯静态、零后端即可运行。
+<p align="center">
+  <a href="docs/quick-start.md">快速上手</a> ·
+  <a href="docs/configuration.md">配置说明</a> ·
+  <a href="docs/features.md">功能一览</a> ·
+  <a href="docs/deploy.md">部署指南</a> ·
+  <a href="#给-ai-编程助手">给 AI 编程助手</a>
+</p>
 
-![预览占位图：替换为你的站点截图](docs/preview-placeholder.svg)
+![Lineve 主题预览](docs/preview.webp)
 
-> 上面的图片是**预览占位图**。当你把主题部署成自己的博客后，把这张图换成你的真实截图即可（替换 `docs/preview-placeholder.svg` 的内容或在 README 里改链接）。
+## 简介
 
-## 功能一览
+Lineve 是一个为中文写作者准备的个人博客主题：安静、克制、把注意力还给文字。它默认使用深色界面，只保留一种不抢眼的强调色，用衬线正文、舒服的行高和充足的留白，让文章成为页面上唯一的主角。
 
-- **开场白首页**：一句开场白、一篇主打文章、克制的文章列表与分页；安静、少装饰。
-- **暗色默认与三档切换**：首次打开是深色；页头按钮与手机菜单可在「深色 / 跟随系统 / 浅色」间切换，选择保存在浏览器里。
-- **阅读体验**：衬线正文、舒适的留白与行高、文章目录、目录高亮、上/下一篇、分享与二维码。
-- **封面与图片**：文章封面、图片自动图注、懒加载曲线占位、点击打开灯箱。
-- **侧栏**：桌面常驻、文章页收成右缘抽屉；含个人资料、天气、标签与分类。
-- **Markdown 增强**：Expressive Code 代码块（复制按钮、行号、折叠）、KaTeX 数学公式、带滑块的数学图形、Mermaid 图表、提示块（admonitions）、GitHub 仓库卡片与活跃度图。
-- **天气小部件**：侧栏天气默认手动搜索城市；在 `src/config.ts` 打开 `weatherConfig.autoLocate` 后可按网络位置粗略自动定位，访客也可随时点「精确定位」用 GPS；不需要时可直接移除。
-- **单页式切页**：基于 Swup 的站内导航，带悬停预取、无障碍支持与 `prefers-reduced-motion` 适配。
-- **搜索与订阅**：Pagefind 本地全文搜索、RSS、站点地图。
-- **开箱即用**：所有示例文章、占位头像与占位图片都随主题提供；不需要后端、数据库或任何 API Key。
-- **可选后端**：v0 只包含静态前端，评论、账号、留言板等需要后端的入口默认关闭或不提供入口，可按 [docs/roadmap.md](docs/roadmap.md) 自行接入；稍后再读只使用浏览器本地存储，不依赖后端。
+主题基于 [Fuwari](https://github.com/saicaca/fuwari) 改造，构建结果是一份纯静态站点——不需要数据库、服务器或任何 API 密钥，放到任意静态托管平台就能上线。
 
-> 全部界面与 Markdown 写法示例见 [docs/features.md](docs/features.md)。
+## 特性
 
-## 三步上手
+- **首页**：一篇精选文章打头，下面是按时间排列的文章列表与分页。
+- **深色默认**：可在「深色 / 跟随系统 / 浅色」之间随时切换，选择会被记住。
+- **阅读**：衬线正文、文章目录与高亮、封面与正文图片灯箱、分享与二维码、上一篇 / 下一篇。
+- **侧栏**：个人资料、天气、可折叠的标签与分类；宽屏文章页收成右缘抽屉，窄屏直接排在正文下方。
+- **写作**：代码块（复制、行号、折叠）、数学公式与可拖动滑块的函数图、Mermaid 图表、GitHub 仓库卡片与活跃度图、提示块。
+- **体验**：无刷新切页、本地全文搜索、RSS 与站点地图、键盘与读屏友好、尊重「减少动态效果」。
+- **开箱即用**：示例文章与占位图片随主题提供；评论、账号等需要后端的功能默认关闭，可按需接入。
+- **可选小功能**：稍后再读等只用浏览器本地存储的小部件默认未挂载，需要时可按 [路线图与可选后端](docs/roadmap.md) 自行接回。
 
-前提：已安装 **Node.js 22.23.4 或更高（推荐 24 LTS）** 与 **pnpm 9**（`corepack enable && corepack prepare pnpm@9.14.4 --activate`）。
+## 快速开始
+
+需要 Node.js 22.23.4 或更高版本（推荐 24 LTS）和 pnpm 9。
 
 ```bash
-# 1. 安装依赖并本地预览
 pnpm install
-pnpm dev            # 打开终端显示的本地地址（通常 http://localhost:4321/）
-
-# 2. 按 docs/configuration.md 修改 src/config.ts、头像和示例文章
-
-# 3. 构建静态站点
-pnpm build          # 产物输出到 dist/，用 pnpm preview 可在本地预览
+pnpm dev      # 本地预览，默认 http://localhost:4321/
+pnpm build    # 构建静态站点，输出到 dist/
 ```
 
-更一步一步的讲解（包括第一次改配置、写文章与常见问题）见 [docs/quick-start.md](docs/quick-start.md)。部署到 Cloudflare Pages / Vercel / GitHub Pages / Netlify 见 [docs/deploy.md](docs/deploy.md)。
+第一次使用？看 [快速上手](docs/quick-start.md)，从安装、改配置到写第一篇文章，一步一步来。
+
+## 上线前
+
+- 把 `src/config.ts` 里的占位文字、头像与社交链接换成你自己的内容，并替换示例图片（见 [快速上手](docs/quick-start.md)）。
+- 把 `package.json` 里的占位信息（作者、仓库地址）改成你自己的。
+- 公开仓库前，按 [参与贡献](CONTRIBUTING.md) 设置 noreply 提交邮箱，避免真实邮箱进入公开历史。
+- 部署完成后，按 [部署指南](docs/deploy.md) 的「部署后检查清单」逐项确认。
 
 ## 文档
 
-- [快速上手](docs/quick-start.md)：从零安装、预览、改配置、构建。
-- [配置说明（人类阅读版）](docs/configuration.md)：逐项解释 `src/config.ts`、友链 / 项目配置、文章 frontmatter 与环境变量。
-- [配置说明（Agent 版）](docs/configuration.agent.md)：面向 AI 编程助手的结构化配置参考。
-- [AGENTS.md](AGENTS.md)：给 AI 编程助手的项目入口与工作约定。
-- [功能说明](docs/features.md)：版式、主题、封面、侧栏、目录、代码块、公式、Mermaid、GitHub 卡片、天气等。
-- [隐私与第三方请求](docs/privacy-and-network.md)：默认会访问的 Open-Meteo、gh-proxy 镜像与 wsrv，以及可选的自动定位和关闭 / 替换方法。
-- [部署指南](docs/deploy.md)：四个平台的构建设置、输出目录与环境变量。
-- [路线图与可选后端](docs/roadmap.md)：v0 不包含哪些后端功能、如何接回自己的服务。
+面向使用者的详细说明都在 `docs/` 里：
 
-## 隐私与网络提示
+- [快速上手](docs/quick-start.md)：从零安装、本地预览、改配置、写第一篇文章。
+- [配置说明](docs/configuration.md)：站点信息、导航、侧栏、文章 frontmatter 与环境变量逐项解释。
+- [功能一览](docs/features.md)：版式、主题、封面、侧栏、目录、代码块、公式、Mermaid、GitHub 卡片、天气等。
+- [部署指南](docs/deploy.md)：Cloudflare Pages、Vercel、GitHub Pages、Netlify 的构建设置与检查清单。
+- [隐私与第三方请求](docs/privacy-and-network.md)：默认会访问哪些外部服务，以及如何关闭或替换。
+- [路线图与可选后端](docs/roadmap.md)：评论、账号、留言板等需要后端的功能如何接回自己的服务。
+- [参与贡献](CONTRIBUTING.md)：反馈问题与提交改动的约定。
 
-本主题不包含任何作者服务器、统计脚本或账号系统。但以下功能会在访客浏览器里直接访问第三方服务：
+## 给 AI 编程助手
 
-- 侧栏天气会访问 Open-Meteo；自动定位默认关闭（`weatherConfig.autoLocate: false`），打开后才会尝试公共 IP 定位服务（可自建 `/api/geo` 或移除天气小部件）。
-- GitHub 卡片、头像与活跃度图会使用公共 gh-proxy 镜像与 wsrv.nl 图片代理（不使用这些语法就不会请求）。
+如果你是这个仓库里的 AI 编程助手（或正在配合 AI 助手修改主题），请先读这两份文档：
 
-哪些服务会看到什么、对应的关闭与替换方法，都写在 [docs/privacy-and-network.md](docs/privacy-and-network.md) 中，建议在公开站点前读一遍。
+- [AGENTS.md](AGENTS.md)：项目入口——仓库结构、硬性规则、常用命令与完成改动后的验证要求。
+- [配置参考（Agent 版）](docs/configuration.agent.md)：完整的配置参考——精确的键名与默认值、常见任务的配方、验证清单与排错表。
 
-## 发布前检查
+其余文档（[配置说明](docs/configuration.md)、[功能一览](docs/features.md)、[部署指南](docs/deploy.md)、[隐私与第三方请求](docs/privacy-and-network.md)、[路线图](docs/roadmap.md)、[参与贡献](CONTRIBUTING.md)）同样是修改时的事实依据。涉及配置项、部署方式或外部网络请求的改动，请同步更新对应文档。
 
-- 把 `src/config.ts` 里所有占位文字换成你自己的内容，不要把真实邮箱、密钥或未公开信息写进仓库。
-- 把 `package.json` 里的占位字段（`author`、`repository`、`homepage`、`bugs`）改成你自己的信息（不需要的字段可以删除）。
-- 替换占位图片：`public/favicon.ico`、`public/apple-touch-icon.png`、`public/assets/images/avatar-placeholder.png`（头像）与 `public/assets/images/sample-cover.png`（示例封面）；不用的示例文章或图片可以一并删除。
-- 把本仓库的 Git 提交邮箱设为 GitHub 提供的 noreply 地址，避免真实邮箱出现在公开的提交历史里：
-  ```bash
-  git config user.email "<你的 GitHub 用户名>@users.noreply.github.com"
-  ```
-- 在 `.env` 或部署平台的环境变量里设置 `SITE_URL` 为你的最终域名。
-- 运行 `pnpm build` 确认零环境变量也能构建成功。
+## 隐私与许可
 
-## 致谢与许可
+主题本身不包含作者服务器、统计脚本或账号系统；天气与 GitHub 相关组件会在访客浏览器里直接访问第三方服务，具体清单与关闭方法见 [隐私与第三方请求](docs/privacy-and-network.md)。
 
-本项目基于 [Fuwari](https://github.com/saicaca/fuwari) 修改，保留了上游的 MIT 许可与版权声明（见 [LICENSE](LICENSE)，版权署名 Lineve contributors）。感谢 Fuwari 作者与所有贡献者，以及 Astro、Swup、Expressive Code、KaTeX、Mermaid、Pagefind、PhotoSwipe 等开源项目。
-
-你基于本主题创建的内容（文章、图片、配置）归你所有；主题代码以 MIT 许可发布。欢迎通过 Issue 与 PR 参与改进，见 [CONTRIBUTING.md](CONTRIBUTING.md)。
+主题基于 [Fuwari](https://github.com/saicaca/fuwari) 修改，以 MIT 许可发布，保留上游的版权声明（见 [LICENSE](LICENSE)）。你用它创建的文章、图片与配置归你所有。欢迎通过 Issue 与 PR 参与改进，见 [参与贡献](CONTRIBUTING.md)。

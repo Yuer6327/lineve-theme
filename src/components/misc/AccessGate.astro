@@ -46,6 +46,7 @@ const gateId = `access-gate-${Math.random().toString(36).slice(2, 12)}`;
 	(() => {
 		const root = document.getElementById(gateId);
 		if (!root) return;
+		const pagePath = window.location.pathname;
 
 		const titleEl = root.querySelector("[data-gate-title]");
 		const descEl = root.querySelector("[data-gate-desc]");
@@ -71,12 +72,22 @@ const gateId = `access-gate-${Math.random().toString(36).slice(2, 12)}`;
 		};
 
 		const reveal = (html) => {
+			// 等待 /api/post-access 期间 Swup 可能已经换页：旧门禁的节点已脱离文档，
+			// 此时不能写解锁记录或通知评论区门禁，否则同一路径的新页面会被误放行。
+			if (!root.isConnected) return;
 			const article = document.createElement("div");
 			article.className = "access-content-wrapper";
 			article.innerHTML = html;
 			root.replaceWith(article);
+			// 记录 access 层已通过（评论区/反应区门禁据此解锁）
+			try {
+				const all = window.__postUnlockState || (window.__postUnlockState = {});
+				all[pagePath] = Object.assign({}, all[pagePath], { access: true });
+			} catch {}
 			// 通知文章页封面门禁：access 这一层已通过（若还有密码层则继续隐藏）
 			window.__unlockPostCover?.("access");
+			// 通知评论区/反应区门禁
+			window.__applyPostUnlock?.("access");
 			// 正文是 innerHTML 注入的，PhotoSwipe 必须重建才能绑定新图片。
 			// 模块脚本尚未执行时置 pending 标记，由 Layout 初始化时补建。
 			if (typeof window.__refreshPostLightbox === "function") {
@@ -115,9 +126,9 @@ const gateId = `access-gate-${Math.random().toString(36).slice(2, 12)}`;
 				]);
 				if (res.status === 401) {
 					if (userRestricted) {
-						setState("此文章仅对指定用户开放", "登录后将自动验证访问权限", true);
+						setState("此文章仅对指定用户开放", "", true);
 					} else {
-						setState("此文章仅登录用户可见", "登录后即可阅读全文", true);
+						setState("此文章仅登录用户可见", "", true);
 					}
 					return;
 				}

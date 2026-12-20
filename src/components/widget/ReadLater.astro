@@ -4,11 +4,8 @@ import { i18n } from "../../i18n/translation";
 import WidgetLayout from "./WidgetLayout.astro";
 ---
 
-<WidgetLayout name={i18n(I18nKey.readLater)} id="read-later">
+<WidgetLayout name={i18n(I18nKey.readLater)} id="read-later" class="is-empty">
     <div id="read-later-content">
-        <div id="read-later-empty" class="hidden side-sub">
-            {i18n(I18nKey.readLaterEmpty)}
-        </div>
         <div id="read-later-list"></div>
     </div>
 </WidgetLayout>
