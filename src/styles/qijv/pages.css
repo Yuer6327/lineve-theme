@@ -1746,6 +1746,8 @@ html.dark .page-prose img[data-gh-chart] {
 
 /* 弹窗：纸面、1px 线、直角、无阴影、无毛玻璃 */
 .issues-dialog {
+	/* Tailwind v4 preflight 的 `* { margin: 0 }` 会顶掉 UA 的 dialog{margin:auto}，必须显式声明居中 */
+	margin: auto;
 	width: 100%;
 	max-width: min(46rem, calc(100vw - 1.5rem));
 	max-height: calc(100vh - 2rem);

@@ -21,7 +21,19 @@ interface Props {
 import { Image } from "astro:assets";
 import { url } from "../../utils/url-utils";
 
-const { id, src, alt, position = "center", basePath = "/", fetchpriority, eager = false, width, height, optimizeWidth, sizes } = Astro.props;
+const {
+	id,
+	src,
+	alt,
+	position = "center",
+	basePath = "/",
+	fetchpriority,
+	eager = false,
+	width,
+	height,
+	optimizeWidth,
+	sizes,
+} = Astro.props;
 const loading = eager || fetchpriority === "high" ? "eager" : "lazy";
 const className = Astro.props.class;
 
@@ -76,7 +88,7 @@ const multiW = isArr ? optimizeWidth : undefined;
 const responsive = Boolean(optimizeWidth || width);
 ---
 <div id={id} class:list={[className, 'overflow-hidden relative', loading === 'lazy' && 'img-lazy']}>
-    <div class="transition absolute inset-0 dark:bg-black/10 bg-opacity-50 pointer-events-none"></div>
+    <div class="transition absolute inset-0 dark:bg-black/10 pointer-events-none"></div>
     {img && <Image src={img} alt={alt || ""} class={imageClass} style={imageStyle}
         layout={responsive ? "constrained" : undefined}
         width={singleW || width}

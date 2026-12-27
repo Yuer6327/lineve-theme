@@ -17,7 +17,9 @@ const className = Astro.props.class;
 // style="undefined; "（浏览器每页报「未知属性 'undefined;'」）。去掉 define:vars 后
 // 根元素 style={undefined} 会被 Astro 整体省略，传了 style 的组件原样保留。
 const collapsedStyle =
-	isCollapsed && collapsedHeight ? `--collapsedHeight: ${collapsedHeight}` : undefined;
+	isCollapsed && collapsedHeight
+		? `--collapsedHeight: ${collapsedHeight}`
+		: undefined;
 ---
 <widget-layout data-id={id} data-is-collapsed={String(isCollapsed)} class:list={["side-section", className]} style={style}>
 	<div class="side-label"><span>{name}</span></div>

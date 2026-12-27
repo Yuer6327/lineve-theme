@@ -13,16 +13,7 @@ export type SiteConfig = {
 	/** 首页开场句右侧的装饰性英文标签（可置空） */
 	homeEdition: string;
 
-	lang:
-		| "en"
-		| "zh_CN"
-		| "ja"
-		| "ko"
-		| "es"
-		| "th"
-		| "vi"
-		| "tr"
-		| "id";
+	lang: "en" | "zh_CN" | "ja" | "ko" | "es" | "th" | "vi" | "tr" | "id";
 
 	themeColor: {
 		hue: number;
@@ -88,9 +79,7 @@ export type LicenseConfig = {
 };
 
 export type LIGHT_DARK_MODE =
-	| typeof LIGHT_MODE
-	| typeof DARK_MODE
-	| typeof AUTO_MODE;
+	typeof LIGHT_MODE | typeof DARK_MODE | typeof AUTO_MODE;
 
 export type CommentConfig = {
 	twikoo?: TwikooConfig;

@@ -7,7 +7,7 @@ import sanitizeHtml from "sanitize-html";
 const parser = new MarkdownIt();
 
 /** site 与 import.meta.env.SITE 都拿不到时的占位回落源（与 RSS 端点里的占位一致） */
-const FALLBACK_SITE = "https://fuwari.vercel.app";
+const FALLBACK_SITE = "https://example.com";
 
 function stripInvalidXmlChars(str: string): string {
 	return str.replace(

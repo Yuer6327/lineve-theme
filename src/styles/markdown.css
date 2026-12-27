@@ -1,6 +1,7 @@
-/* 这里必须保留 @import './main.css'：Layout.astro 不再单独引入 main.css，它由本文件带回，
-   保证 @tailwind components 与全站组件类只出现一次。
-   正文样式全部写成普通 CSS（不再用 @apply），特异性高于 Tailwind Typography 的 :where() 规则；
+/* 这里必须保留 @import './main.css'：Layout.astro 不再单独引入 main.css，它由本文件带回。
+   main.css 是全站唯一的 Tailwind v4 入口（@import "tailwindcss" + @plugin typography 都在这里），
+   引入一次即同时得到 preflight、typography 插件、全站组件类与所有工具类。
+   正文样式全部写成普通 CSS（不用 @apply），特异性高于 Tailwind Typography 的 :where() 规则；
    main.css 里的 @layer components 优先级低于本文件未分层规则，因此不需要 !important。 */
 @import './main.css';
 
@@ -449,8 +450,10 @@
 }
 
 /* Mermaid / MathGraph 的块由 Markdown 管线包在裸 <pre> 里：
-   清掉这层 pre 的底色、边框与内边距，否则容器外会多出一圈色块。 */
+   清掉这层 pre 的底色、边框与内边距，否则容器外会多出一圈色块。
+   Mermaid 选择器同时挂 data-mermaid（rehype 固定输出），加载期间临时摘 mermaid 类时外观不闪回代码块。 */
 .custom-md pre:has(> .mermaid),
+.custom-md pre:has(> [data-mermaid]),
 .custom-md pre:has(> .math-graph-container) {
 	margin: 36px 0;
 	padding: 0;

@@ -262,15 +262,8 @@
 
 /* ---------- Mermaid：纸色容器、1px 线、0 圆角；图内用交替灰阶 ---------- */
 
-.custom-md div.mermaid {
-	/* 两级灰阶（与 mermaid-render.js 的 base themeVariables 一致）：
-	   浅色 A=#222、B=#707070，文字纸色 / 白色；深色 A=#e6、B=#7e，文字近黑。
-	   相邻块 ≥3:1，块对纸面 ≥3:1，块内文字 ≥4.5:1。 */
-	--md-block-a: var(--ink);
-	--md-block-b: #707070;
-	--md-on-a: var(--paper);
-	--md-on-b: #fff;
-
+.custom-md div.mermaid,
+.custom-md div[data-mermaid] {
 	display: flex;
 	align-items: center;
 	justify-content: center;
@@ -280,216 +273,124 @@
 	border-radius: 0;
 	background: var(--paper);
 	overflow-x: auto;
+	/* 显式 UI 无衬线字体栈（覆盖外层裸 pre 的 --font-mono），避免 canvas 测量与中文回退错位 */
+	font-family: var(--font-ui);
 }
 
-.custom-md div.mermaid.mermaid-rendered {
+.custom-md div.mermaid.mermaid-rendered,
+.custom-md div[data-mermaid].mermaid-rendered {
 	padding: 16px;
 	background: var(--paper);
 }
 
-/* 深色下 B 提到 #7e，块内近黑字仍有 4.5:1 以上，不必再用白字。 */
-:root.dark .custom-md div.mermaid {
-	--md-block-b: #7e7e7e;
-	--md-on-a: #0e0e0e;
-	--md-on-b: #0e0e0e;
-}
-
-.custom-md div.mermaid svg {
+.custom-md div.mermaid svg,
+.custom-md div[data-mermaid] svg {
 	max-width: 100%;
 	height: auto;
 }
 
-/* ---- 饼图：扇区与图例按同一奇偶交替，百分比文字随底色 ---- */
-.custom-md div.mermaid svg[aria-roledescription="pie"] .pieCircle {
-	opacity: 1 !important;
-	stroke: var(--paper) !important;
-	stroke-width: 2px !important;
+/* Mermaid v13 结构说明：
+   - 节点统一为 `.nodes > g.node` 下的 rect / polygon / circle / path，不再有 v11 的 `.label-container` 与
+     `flowchart-v2` aria-roledescription（现统称 `flowchart`）；`rx` 圆角统一归零以贴合直角纸面风格。
+   - 节点填充 / 文字对比色由 mermaid-render.js 在渲染后按节点逐个写入内联样式（带优先级，
+     可覆盖 SVG 根节点上的 `--_mb` / `--_nt` 等 v13 自定义变量），CSS 这里只管边框、圆角与连线。 */
+
+.custom-md div.mermaid svg rect[rx],
+.custom-md div[data-mermaid] svg rect[rx] {
+	rx: 0;
+	ry: 0;
 }
 
-.custom-md div.mermaid svg[aria-roledescription="pie"] .pieCircle:nth-of-type(odd) {
-	fill: var(--md-block-a) !important;
+.custom-md div.mermaid svg .edgePaths path:not(.marker),
+.custom-md div[data-mermaid] svg .edgePaths path:not(.marker) {
+	stroke: var(--control-line);
 }
 
-.custom-md div.mermaid svg[aria-roledescription="pie"] .pieCircle:nth-of-type(even) {
-	fill: var(--md-block-b) !important;
+.custom-md div.mermaid svg .edgeLabel rect,
+.custom-md div[data-mermaid] svg .edgeLabel rect {
+	fill: var(--paper);
+	stroke: none;
 }
 
-.custom-md div.mermaid svg[aria-roledescription="pie"] .pieOuterCircle {
-	fill: none !important;
+.custom-md div.mermaid svg .edgeLabel text,
+.custom-md div.mermaid svg .edgeLabel tspan,
+.custom-md div[data-mermaid] svg .edgeLabel text,
+.custom-md div[data-mermaid] svg .edgeLabel tspan {
+	fill: var(--ink);
+}
+
+/* 边箭头与关系标记（组合实心 ◆、聚合/继承空心 ◇/△、依赖/普通箭头实心；脚本也会写对应内联样式保持一致） */
+.custom-md div.mermaid svg .marker,
+.custom-md div[data-mermaid] svg .marker {
+	fill: var(--control-line);
+	stroke: var(--control-line);
+}
+
+.custom-md div.mermaid svg .marker.extension,
+.custom-md div.mermaid svg .marker.aggregation,
+.custom-md div[data-mermaid] svg .marker.extension,
+.custom-md div[data-mermaid] svg .marker.aggregation {
+	fill: var(--paper);
+	stroke: var(--control-line);
+}
+
+/* 时序图生命线与箭头 */
+.custom-md div.mermaid svg .actor-line,
+.custom-md div[data-mermaid] svg .actor-line {
 	stroke: var(--control-line) !important;
 }
 
-.custom-md div.mermaid svg[aria-roledescription="pie"] .pieTitleText {
-	fill: var(--ink) !important;
-}
-
-.custom-md div.mermaid svg[aria-roledescription="pie"] text.slice:nth-of-type(odd) {
-	fill: var(--md-on-a) !important;
-}
-
-.custom-md div.mermaid svg[aria-roledescription="pie"] text.slice:nth-of-type(even) {
-	fill: var(--md-on-b) !important;
-}
-
-.custom-md div.mermaid svg[aria-roledescription="pie"] g.legend:nth-of-type(odd) rect {
-	fill: var(--md-block-a) !important;
-	stroke: var(--md-block-a) !important;
-}
-
-.custom-md div.mermaid svg[aria-roledescription="pie"] g.legend:nth-of-type(even) rect {
-	fill: var(--md-block-b) !important;
-	stroke: var(--md-block-b) !important;
-}
-
-.custom-md div.mermaid svg[aria-roledescription="pie"] g.legend text {
-	fill: var(--ink) !important;
-}
-
-/* ---- 思维导图：按层级奇偶交替，节点文字随块底色 ---- */
-.custom-md div.mermaid svg[aria-roledescription="mindmap"] .edge {
-	stroke: var(--control-line) !important;
-	stroke-width: 2px !important;
-}
-
-.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section--1 > .label-container,
-.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section--1 > .node-bkg,
-.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section-1 > .label-container,
-.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section-1 > .node-bkg,
-.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section-3 > .label-container,
-.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section-3 > .node-bkg,
-.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section-5 > .label-container,
-.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section-5 > .node-bkg {
-	fill: var(--md-block-a) !important;
-	stroke: var(--paper) !important;
-	stroke-width: 1px !important;
-}
-
-.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section-0 > .label-container,
-.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section-0 > .node-bkg,
-.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section-2 > .label-container,
-.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section-2 > .node-bkg,
-.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section-4 > .label-container,
-.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section-4 > .node-bkg {
-	fill: var(--md-block-b) !important;
-	stroke: var(--paper) !important;
-	stroke-width: 1px !important;
-}
-
-.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section--1 .label,
-.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section--1 .label *,
-.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section--1 text,
-.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section-1 .label,
-.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section-1 .label *,
-.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section-1 text,
-.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section-3 .label,
-.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section-3 .label *,
-.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section-3 text,
-.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section-5 .label,
-.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section-5 .label *,
-.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section-5 text {
-	color: var(--md-on-a) !important;
-	fill: var(--md-on-a) !important;
-}
-
-.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section-0 .label,
-.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section-0 .label *,
-.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section-0 text,
-.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section-2 .label,
-.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section-2 .label *,
-.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section-2 text,
-.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section-4 .label,
-.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section-4 .label *,
-.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section-4 text {
-	color: var(--md-on-b) !important;
-	fill: var(--md-on-b) !important;
-}
-
-.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section--1 .node-line-,
-.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section-1 .node-line-,
-.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section-3 .node-line-,
-.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section-5 .node-line- {
-	stroke: var(--md-on-a) !important;
-}
-
-.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section-0 .node-line-,
-.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section-2 .node-line-,
-.custom-md div.mermaid svg[aria-roledescription="mindmap"] .section-4 .node-line- {
-	stroke: var(--md-on-b) !important;
-}
-
-/* ---- 流程图：节点交替，边与边标签保持安静 ---- */
-.custom-md div.mermaid svg[aria-roledescription="flowchart-v2"] .nodes > g.node:nth-child(odd) > .label-container {
-	fill: var(--md-block-a) !important;
-	stroke: var(--paper) !important;
-	stroke-width: 1px !important;
-}
-
-.custom-md div.mermaid svg[aria-roledescription="flowchart-v2"] .nodes > g.node:nth-child(even) > .label-container {
-	fill: var(--md-block-b) !important;
-	stroke: var(--paper) !important;
-	stroke-width: 1px !important;
-}
-
-.custom-md div.mermaid svg[aria-roledescription="flowchart-v2"] .nodes > g.node:nth-child(odd) .label,
-.custom-md div.mermaid svg[aria-roledescription="flowchart-v2"] .nodes > g.node:nth-child(odd) .label * {
-	color: var(--md-on-a) !important;
-}
-
-.custom-md div.mermaid svg[aria-roledescription="flowchart-v2"] .nodes > g.node:nth-child(even) .label,
-.custom-md div.mermaid svg[aria-roledescription="flowchart-v2"] .nodes > g.node:nth-child(even) .label * {
-	color: var(--md-on-b) !important;
-}
-
-.custom-md div.mermaid svg[aria-roledescription="flowchart-v2"] .flowchart-link,
-.custom-md div.mermaid svg[aria-roledescription="flowchart-v2"] .edgePath path {
-	stroke: var(--control-line) !important;
-	stroke-width: 1.5px !important;
-}
-
-.custom-md div.mermaid svg[aria-roledescription="flowchart-v2"] .arrowMarkerPath {
+.custom-md div.mermaid svg .arrowhead,
+.custom-md div[data-mermaid] svg .arrowhead {
 	fill: var(--control-line) !important;
 	stroke: var(--control-line) !important;
 }
 
-.custom-md div.mermaid svg[aria-roledescription="flowchart-v2"] .edgeLabel,
-.custom-md div.mermaid svg[aria-roledescription="flowchart-v2"] .edgeLabel * {
-	color: var(--ink) !important;
-	background-color: var(--paper) !important;
-	border-radius: 0 !important;
-}
-
-/* ---- 柱线图：柱用 A、折线用 B，坐标回到墨色 / 灰线 ---- */
-.custom-md div.mermaid svg[aria-roledescription="xychart"] .background {
-	fill: var(--paper) !important;
-}
-
-.custom-md div.mermaid svg[aria-roledescription="xychart"] .bar-plot-0 rect {
-	fill: var(--md-block-a) !important;
-	stroke: var(--md-block-a) !important;
-}
-
-.custom-md div.mermaid svg[aria-roledescription="xychart"] .line-plot-1 path {
-	fill: none !important;
-	stroke: var(--md-block-b) !important;
-	stroke-width: 2px !important;
-}
-
-.custom-md div.mermaid svg[aria-roledescription="xychart"] .line-plot-1 circle {
-	fill: var(--md-block-b) !important;
-	stroke: var(--md-block-b) !important;
-}
-
-.custom-md div.mermaid svg[aria-roledescription="xychart"] text {
-	fill: var(--ink) !important;
-}
-
-.custom-md div.mermaid svg[aria-roledescription="xychart"] line {
+.custom-md div.mermaid svg .messageLine0,
+.custom-md div.mermaid svg .messageLine1,
+.custom-md div[data-mermaid] svg .messageLine0,
+.custom-md div[data-mermaid] svg .messageLine1 {
 	stroke: var(--control-line) !important;
 }
 
-.custom-md div.mermaid .mermaid-error {
+/* 饼图：扇区、扇内百分比、图例的颜色由 mermaid-render.js 按 data-id 精确配对写入内联样式 */
+.custom-md div.mermaid svg[aria-roledescription="pie"] .pieCircle,
+.custom-md div[data-mermaid] svg[aria-roledescription="pie"] .pieCircle {
+	opacity: 1;
+}
+
+/* 甘特图：任务条走 A/B 灰阶（脚本内联），背景条带与网格线压淡 */
+.custom-md div.mermaid svg[aria-roledescription="gantt"] .section,
+.custom-md div[data-mermaid] svg[aria-roledescription="gantt"] .section {
+	opacity: 0.35;
+}
+
+.custom-md div.mermaid svg[aria-roledescription="gantt"] .grid line,
+.custom-md div[data-mermaid] svg[aria-roledescription="gantt"] .grid line {
+	stroke: var(--line);
+}
+
+/* 思维导图连线 */
+.custom-md div.mermaid svg[aria-roledescription="mindmap"] .mindmap-edges path,
+.custom-md div[data-mermaid] svg[aria-roledescription="mindmap"] .mindmap-edges path {
+	stroke: var(--control-line) !important;
+}
+
+/* 柱线图：柱 A / 折线 B / 文字墨色由脚本内联写入；网格与轴线用控制线色 */
+.custom-md div.mermaid svg[aria-roledescription="xychart"] .axis-line path,
+.custom-md div.mermaid svg[aria-roledescription="xychart"] .axisl-line path,
+.custom-md div.mermaid svg[aria-roledescription="xychart"] .ticks path,
+.custom-md div[data-mermaid] svg[aria-roledescription="xychart"] .axis-line path,
+.custom-md div[data-mermaid] svg[aria-roledescription="xychart"] .axisl-line path,
+.custom-md div[data-mermaid] svg[aria-roledescription="xychart"] .ticks path {
+	stroke: var(--control-line);
+}
+
+.custom-md div.mermaid .mermaid-error,
+.custom-md div[data-mermaid] .mermaid-error {
 	padding: 16px;
 	color: var(--danger);
 	font: 400 13px/1.7 var(--font-mono);
 	text-align: center;
+	white-space: pre-wrap;
 }

@@ -4,9 +4,9 @@
  * 《起句》改版：语言名从右上角的彩色胶囊改成左上角一行 10px 灰字。
  * 普通框架与终端框架都显示；带标题的框架已经有标题，不再重复。
  */
-import { definePlugin } from "@expressive-code/core";
+import { definePlugin, type ExpressiveCodePlugin } from "@expressive-code/core";
 
-export function pluginLanguageBadge() {
+export function pluginLanguageBadge(): ExpressiveCodePlugin {
 	return definePlugin({
 		name: "Language Badge",
 		baseStyles: () => `

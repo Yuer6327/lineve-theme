@@ -3,10 +3,10 @@ import I18nKey from "@i18n/i18nKey";
 import { i18n } from "@i18n/translation";
 import { getCategoryList, getSortedPosts } from "@utils/content-utils";
 import { buildFeedItems } from "@utils/rss-content";
-import type { APIContext } from "astro";
+import type { APIContext, GetStaticPathsItem } from "astro";
 import { siteConfig } from "@/config";
 
-export async function getStaticPaths() {
+export async function getStaticPaths(): Promise<GetStaticPathsItem[]> {
 	const categories = await getCategoryList();
 
 	return categories.map((category) => ({
@@ -15,7 +15,7 @@ export async function getStaticPaths() {
 	}));
 }
 
-export async function GET(context: APIContext) {
+export async function GET(context: APIContext): Promise<Response> {
 	const { categoryName } = context.props;
 	const uncategorized = i18n(I18nKey.uncategorized);
 	const posts = await getSortedPosts();
@@ -30,7 +30,7 @@ export async function GET(context: APIContext) {
 	return rss({
 		title: `${categoryName} - ${siteConfig.title}`,
 		description: siteConfig.subtitle || "No description",
-		site: context.site ?? "https://fuwari.vercel.app",
+		site: context.site ?? "https://example.com",
 		items: buildFeedItems(filtered, context.site),
 		customData: `<language>${siteConfig.lang}</language>`,
 	});

@@ -87,7 +87,7 @@ flowchart LR
 ```
 ````
 
-Mermaid 渲染文件在 `public/` 中本地提供，不依赖外部 CDN；切换页面后图表也会正确渲染。
+Mermaid 13 以按需加载的 ES 模块在 `public/mermaid/<版本号>/` 版本目录中本地提供（长期 immutable 缓存），不依赖外部 CDN；只有包含图表的页面才会加载对应图类型的渲染代码，切换页面后图表也会正确渲染。升级 mermaid 依赖后运行 `scripts/copy-mermaid.js` 会自动拷到新版本目录（需与 `public/mermaid-render.js` 中的 `MERMAID_VERSION` 保持一致）。
 
 ## 九、GitHub 卡片与活跃度图
 

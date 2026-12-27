@@ -7,7 +7,9 @@ import ButtonLink from "../control/ButtonLink.astro";
 import WidgetLayout from "./WidgetLayout.astro";
 
 const categories = (await getCategoryList()).sort(
-	(a, b) => b.count - a.count || a.name.toLowerCase().localeCompare(b.name.toLowerCase()),
+	(a, b) =>
+		b.count - a.count ||
+		a.name.toLowerCase().localeCompare(b.name.toLowerCase()),
 );
 const MAX_VISIBLE = 3;
 ---

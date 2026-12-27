@@ -21,6 +21,11 @@ pnpm-debug.log*
 .idea/
 .vscode/
 
+# generated vendor assets (copied by postinstall/build scripts)
+public/mermaid/
+public/mermaid.min.js
+public/qrcode.min.js
+
 # hosting
 .vercel/
 .wrangler/

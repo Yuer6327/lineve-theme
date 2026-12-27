@@ -14,7 +14,17 @@ interface Props {
 	style?: string;
 }
 
-const { name, description, url, github, image, pinned = false, post, published, style } = Astro.props;
+const {
+	name,
+	description,
+	url,
+	github,
+	image,
+	pinned = false,
+	post,
+	published,
+	style,
+} = Astro.props;
 const className = Astro.props.class;
 const primary = url || github || "#";
 const hasImage = Boolean(image);

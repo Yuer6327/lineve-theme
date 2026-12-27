@@ -174,9 +174,11 @@
 					}, 4000);
 				}
 
+				var hooksBound = false;
 				function setup() {
 					var s = window.swup;
-					if (!s || !s.hooks) return;
+					if (hooksBound || !s || !s.hooks) return;
+					hooksBound = true;
 					s.hooks.on("page:view", onPageView);
 					// page:preload 由 SwupPreloadPlugin 创建（cache: true 时才存在）
 					if (!s.hooks.exists || s.hooks.exists("page:preload")) {
@@ -190,8 +192,22 @@
 					});
 				}
 
-				if (window.swup) setup();
-				else document.addEventListener("swup:enable", setup);
+				// Swup 4 不派发 swup:enable 这个 DOM 事件，而本脚本（defer）又先于 Swup 的初始化模块执行：
+				// 只监听事件时钩子永远注册不上，切进公式文章就不会补注入 KaTeX 样式。
+				// 与 Layout.astro 的做法一致：事件 + 轮询双保险，setup 自身幂等。
+				function setupWhenReady() {
+					if (window.swup && window.swup.hooks) return setup();
+					var timer = setInterval(function () {
+						if (!window.swup || !window.swup.hooks) return;
+						clearInterval(timer);
+						setup();
+					}, 50);
+					document.addEventListener("swup:enable", function () {
+						clearInterval(timer);
+						setup();
+					});
+				}
+				setupWhenReady();
 
 				onPageView();
 				scheduleIdlePrefetch();

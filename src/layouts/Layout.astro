@@ -17,9 +17,8 @@ import { url } from "../utils/url-utils";
 // 里过宽的 import.meta.glob("../../**") 顺带命中 src/** 才被拉进构建，成了"事实上的全局样式"。
 // 现在改为在此显式引入，glob 同时收窄到图片扩展名 —— 条目与顺序均可控，且不再重复。
 // 顺序：变量必须最先（变量定义全部在 variables.styl）。
-// main.css 不在此处引入 —— markdown.css 会 @import 它（因为 markdown.css 里用了
-// `@apply link` / `@apply btn-regular-dark`，Tailwind 要求定义在同一次 PostCSS 处理内）。
-// 由 markdown.css 带回即可保证 main.css 只内联一次；两边都引会导致 main.css 完整重复一份。
+// main.css 不在此处引入 —— markdown.css 会 @import 它（Tailwind v4 入口在 main.css 里，
+// 由 markdown.css 带回即可保证 Tailwind 样式只打包一份；两边都引会导致 CSS 重复一份）。
 import "../styles/variables.styl";
 import "../styles/markdown.css";
 import "../styles/markdown-extend.styl";
@@ -54,7 +53,6 @@ import "../styles/qijv/pages.css";
 
 interface Props {
 	title?: string;
-	banner?: string;
 	description?: string;
 	/** 本页是否有评论区（只有文章页为 true）。门禁脚本据此按需加载，避免在无评论页白下载。 */
 	hasComment?: boolean;
@@ -65,7 +63,15 @@ interface Props {
 	ogImage?: string;
 }
 
-let { title, banner, description, lang, setOGTypeArticle, ogImage, hasComment = false, hasMath = false } = Astro.props;
+let {
+	title,
+	description,
+	lang,
+	setOGTypeArticle,
+	ogImage,
+	hasComment = false,
+	hasMath = false,
+} = Astro.props;
 
 // 外壳视图：文章页为 post，其余为 page。SSR 输出在 <body data-view>，
 // Swup 切页时由 page:view 钩子同步（updateBodyClass: false）。
@@ -78,7 +84,11 @@ const isPostPage = Astro.url.pathname.startsWith("/posts/");
  */
 const guardScriptFile = "public/js/twikoo-comment-guard.js";
 const guardScriptVersion = fs.existsSync(guardScriptFile)
-	? crypto.createHash("md5").update(fs.readFileSync(guardScriptFile)).digest("hex").slice(0, 8)
+	? crypto
+			.createHash("md5")
+			.update(fs.readFileSync(guardScriptFile))
+			.digest("hex")
+			.slice(0, 8)
 	: "0";
 
 // defines global css variables
@@ -208,7 +218,8 @@ const siteLang = lang.replace("_", "-");
 
 		<!-- JSXGraph for interactive math graphs (按需加载：仅含 .math-graph-canvas 的页面才注入) -->
 		<!-- Mermaid diagram renderer (always loaded for Swup compatibility) -->
-		<script is:inline src="/mermaid-render.js" defer></script>
+		<!-- ?v=3：Mermaid 13 改用版本目录 ESM 分包（v=2 升 v=3 防浏览器旧 v=2 缓存指向旧分包路径） -->
+		<script is:inline src="/mermaid-render.js?v=3" defer></script>
 		<!--
 			view-counter：文章卡片的阅读量。属于可见内容，保持尽早加载（defer 不阻塞解析）。
 			curve-loader：懒加载图片与阅读量的曲线占位动画，是首屏可见的视觉元素
@@ -260,7 +271,7 @@ import {
 	// ClickScrollPlugin
 } from 'overlayscrollbars';
 import {getHue, getStoredTheme, setHue, setTheme} from "../utils/setting-utils";
-import { commentConfig, siteConfig } from '../config';
+import { commentConfig } from '../config';
 import { installGithubImageRescue, resolveGithubAvatar } from '../scripts/img-rescue';
 import { installGithubCards } from '../scripts/github-card';
 import { githubChartRoutes, parseGithubAvatarUrl } from '../scripts/github-routes';
@@ -373,7 +384,7 @@ function initCustomScrollbar() {
 const twikooLazy: { started: boolean; waiters: Array<() => void> } = { started: false, waiters: [] };
 
 function loadTwikooSdk(onReady: () => void) {
-	if (typeof twikoo !== 'undefined' && window.__twikooLoaded) {
+	if (typeof window.twikoo !== 'undefined' && window.__twikooLoaded) {
 		onReady();
 		return;
 	}
@@ -579,7 +590,7 @@ function mountTwikoo(tcomment: HTMLElement) {
 		releaseMount();
 		tcomment.setAttribute('data-twikoo-initialized', 'true');
 		if (useProxy) (window as any).__tkCommentPage = guardPageToken;
-		twikoo.init({
+		window.twikoo?.init({
 			envId: envId,
 			el: '#tcomment',
 			path: path,
@@ -1296,7 +1307,7 @@ async function initBoardMessages() {
 
 	// --- Delete (event delegation) ---
 	container.addEventListener('click', async (e) => {
-		const target = e.target as HTMLElement;
+		const target = e.target as HTMLButtonElement;
 		if (!target.classList.contains('board-delete-btn')) return;
 		const msgId = target.dataset.id;
 		if (!msgId || !confirm('确定要删除这条留言吗？')) return;
@@ -1815,27 +1826,6 @@ function initMathGraphs() {
 		}
 	});
 }
-function waitForJSXGraph(): Promise<void> {
-	return new Promise((resolve) => {
-		if ((window as any).JXG) {
-			resolve();
-		} else {
-			const checkInterval = setInterval(() => {
-				if ((window as any).JXG) {
-					clearInterval(checkInterval);
-					resolve();
-				}
-			}, 100);
-
-			// 5秒超时
-			setTimeout(() => {
-				clearInterval(checkInterval);
-				console.error('JSXGraph loading timeout');
-			}, 5000);
-		}
-	});
-}
-
 async function createMathGraph(container: HTMLElement, config: any) {
 	const boardId = container.id;
 	const JXG = (window as any).JXG;
@@ -2019,7 +2009,7 @@ async function ensureLightbox() {
 		doubleTapAction: 'zoom',
 	})
 
-	lightbox.addFilter("domItemData", (itemData, element) => {
+	lightbox.addFilter("domItemData", (itemData: { src?: string; w?: number; h?: number; msrc?: string }, element: HTMLElement) => {
 		if (element instanceof HTMLImageElement) {
 			itemData.src = element.src
 

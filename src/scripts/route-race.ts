@@ -457,7 +457,7 @@ export async function raceJson<T>(
 			Promise.resolve(pending).then(
 				async (res) => {
 					if (settled) return;
-					if (!res || !res.ok) {
+					if (!res?.ok) {
 						fail();
 						return;
 					}
