@@ -1,4 +1,22 @@
-@tailwind components;
+@import "tailwindcss";
+@plugin "@tailwindcss/typography";
+
+/* 站点用 html.dark 手动切换深浅色（默认暗色），不用 prefers-color-scheme 媒体查询 */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* 原 tailwind.config.cjs 的 theme.extend 迁入 CSS-first @theme */
+@theme {
+    --font-sans: system-ui, -apple-system, "Segoe UI", Roboto,
+        "PingFang SC", "HarmonyOS Sans SC", "MiSans", "HONOR Sans", "OPPO Sans",
+        "Microsoft YaHei", "Noto Sans CJK SC", "WenQuanYi Micro Hei", ui-sans-serif,
+        system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+}
+
+/* v4 中只有 @utility 注册的自定义类才能被其它规则通过 @apply 复用（须在顶层，不能嵌套在 @layer 内） */
+@utility expand-animation {
+    @apply relative before:transition active:bg-none hover:before:bg-[var(--btn-plain-bg-hover)] active:before:bg-[var(--btn-plain-bg-active)] z-0
+        before:absolute before:rounded-[inherit] before:inset-0 before:scale-[0.85] hover:before:scale-100 before:-z-10;
+}
 
 /* 正文/界面走各平台默认字体（零 webfont 下载）：苹果→苹方、Windows→微软雅黑、
    小米→MiSans、华为→HarmonyOS Sans、OPPO→OPPO Sans，其余回落思源黑体 */
@@ -14,10 +32,6 @@ body {
     }
     h1, h2, h3, h4, h5, h6, p, a, span, li, ul, ol, blockquote, code, pre, table, th, td, strong {
         @apply transition;
-    }
-    .expand-animation {
-        @apply relative before:transition active:bg-none hover:before:bg-[var(--btn-plain-bg-hover)] active:before:bg-[var(--btn-plain-bg-active)] z-0
-        before:absolute before:rounded-[inherit] before:inset-0 before:scale-[0.85] hover:before:scale-100 before:-z-10;
     }
     .link {
         @apply transition rounded-md p-1 -m-1 expand-animation;

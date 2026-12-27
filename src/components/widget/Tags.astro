@@ -8,7 +8,9 @@ import ButtonTag from "../control/ButtonTag.astro";
 import WidgetLayout from "./WidgetLayout.astro";
 
 const tags = (await getTagList()).sort(
-	(a, b) => b.count - a.count || a.name.toLowerCase().localeCompare(b.name.toLowerCase()),
+	(a, b) =>
+		b.count - a.count ||
+		a.name.toLowerCase().localeCompare(b.name.toLowerCase()),
 );
 ---
 <WidgetLayout name={i18n(I18nKey.tags)} id="tags" isCollapsed={false}>

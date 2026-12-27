@@ -12,11 +12,11 @@ const sortedPostsList = await getSortedPostsList();
 // /archive/ 的产物一起泄漏。这里显式映射，受限文章同样只保留标题、标签、
 // 分类与日期——归档列表本来也只展示这些。
 const archivePosts = sortedPostsList.map((post) => ({
-  slug: post.slug,
-  title: post.data.title,
-  tags: post.data.tags,
-  category: post.data.category ?? undefined,
-  published: post.data.published,
+	slug: post.slug,
+	title: post.data.title,
+	tags: post.data.tags,
+	category: post.data.category ?? undefined,
+	published: post.data.published,
 }));
 ---
 

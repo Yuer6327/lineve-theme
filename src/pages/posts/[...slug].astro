@@ -1,6 +1,5 @@
 ---
 import { render } from "astro:content";
-import { Icon } from "astro-icon/components";
 import path from "node:path";
 import Comment from "@components/comment/index.astro";
 import AccessGate from "@components/misc/AccessGate.astro";
@@ -9,11 +8,25 @@ import Markdown from "@components/misc/Markdown.astro";
 import PasswordProtect from "@components/misc/PasswordProtect.astro";
 import PostAssets from "@components/misc/PostAssets.astro";
 import MainGridLayout from "@layouts/MainGridLayout.astro";
+import {
+	restrictedCommentsEnabled,
+	restrictedExtrasEnabled,
+} from "@utils/comment-access";
 import { getEntrySlug, getSortedPosts } from "@utils/content-utils";
 import { isAccessGated, markPasswordProtected } from "@utils/post-access";
-import { restrictedCommentsEnabled, restrictedExtrasEnabled } from "@utils/comment-access";
-import { getCategoryUrl, getDir, getPostUrlBySlug, getTagUrl } from "@utils/url-utils";
-import { commentConfig, licenseConfig, profileConfig, siteConfig } from "src/config";
+import {
+	getCategoryUrl,
+	getDir,
+	getPostUrlBySlug,
+	getTagUrl,
+} from "@utils/url-utils";
+import { Icon } from "astro-icon/components";
+import {
+	commentConfig,
+	licenseConfig,
+	profileConfig,
+	siteConfig,
+} from "@/config";
 import ImageWrapper from "../../components/misc/ImageWrapper.astro";
 import QrCodeButton from "../../components/QrCodeButton.astro";
 import ShareButton from "../../components/ShareButton.astro";
@@ -40,19 +53,29 @@ if (hasPasswordProtection) markPasswordProtected(getEntrySlug(entry));
 // 博客版本要求 access 门禁 + 无密码层 + 同域评论代理 envPath，由 functions/api/twikoo.ts
 // 做服务端鉴权；导出的纯静态主题版本始终为 false，受限文章不显示评论区）。
 // 前端的解锁状态只是 UI，不是安全边界；数据安全由代理端的授权保证。
-const lockedCommentsAvailable = restrictedCommentsEnabled(accessGated, hasPasswordProtection);
+const lockedCommentsAvailable = restrictedCommentsEnabled(
+	accessGated,
+	hasPasswordProtection,
+);
 // 解锁后是否有可揭示的区块（提示与模板占位）；没有时整块不渲染（如导出的纯静态主题）。
-const lockedExtrasAvailable = restrictedExtrasEnabled(accessGated, hasPasswordProtection);
+const lockedExtrasAvailable = restrictedExtrasEnabled(
+	accessGated,
+	hasPasswordProtection,
+);
 // 受限文章正文未解锁前不暴露目录结构（与密码文章一致）。
 // 目录只收 H2 及配置允许的更深层级；没有可显示的标题时不输出空白块。
 const tocHeadings = isRestricted
 	? []
-	: headings.filter((heading) => heading.depth >= 2 && heading.depth < 2 + siteConfig.toc.depth);
+	: headings.filter(
+			(heading) =>
+				heading.depth >= 2 && heading.depth < 2 + siteConfig.toc.depth,
+		);
 const showToc = siteConfig.toc.enable && tocHeadings.length > 0;
 // 会渲染评论区的页面才加载评论门禁脚本（受限文章见 lockedCommentsAvailable：
 // 不提供受限文章评论区的站点/文章不显示评论区，也不加载门禁脚本）。
 // 脚本本身只在 head 注册拦截器，解锁前页面没有评论区，不会发出评论请求。
-const hasComment = Boolean(commentConfig?.twikoo) && (!isRestricted || lockedCommentsAvailable);
+const hasComment =
+	Boolean(commentConfig?.twikoo) && (!isRestricted || lockedCommentsAvailable);
 // 是否有数学公式（由 remark-detect-math 在构建期写入 frontmatter）：
 // 决定是否加载 katex.css，全站仅少数文章真正用到
 const hasMath = Boolean(remarkPluginFrontmatter.hasMath);
@@ -64,7 +87,8 @@ const coverBasePath = path.join("content/posts/", getDir(entry.id));
 const publishedIso = formatDateToYYYYMMDD(entry.data.published);
 const publishedDots = publishedIso.replaceAll("-", ".");
 const updatedIso =
-	entry.data.updated && entry.data.updated.getTime() !== entry.data.published.getTime()
+	entry.data.updated &&
+	entry.data.updated.getTime() !== entry.data.published.getTime()
 		? formatDateToYYYYMMDD(entry.data.updated)
 		: "";
 const updatedDots = updatedIso ? updatedIso.replaceAll("-", ".") : "";
@@ -87,7 +111,7 @@ const jsonLd = {
 	// TODO include cover image here
 };
 ---
-<MainGridLayout banner={publicCover} title={entry.data.title} description={entry.data.description} lang={entry.data.lang} setOGTypeArticle={true} ogImage={isRestricted ? "/favicon/gravatar.png" : (publicCover || "/favicon/gravatar.png")} headings={tocHeadings} hasComment={hasComment} hasMath={hasMath}>
+<MainGridLayout title={entry.data.title} description={entry.data.description} lang={entry.data.lang} setOGTypeArticle={true} ogImage={isRestricted ? "/favicon/gravatar.png" : (publicCover || "/favicon/gravatar.png")} headings={tocHeadings} hasComment={hasComment} hasMath={hasMath}>
     <script is:inline slot="head" type="application/ld+json" set:html={JSON.stringify(jsonLd)}></script>
 
     <article class="post">
@@ -216,13 +240,13 @@ const jsonLd = {
                                 门禁全部通过后由 Layout 的 __applyPostUnlock 把模板内容注入并初始化。
                                 评论区仅在服务端可授权时输出（见 lockedCommentsAvailable）。 */}
                             <template data-post-locked-template>
-                                {lockedCommentsAvailable && <Comment post={entry} />}
+                                {lockedCommentsAvailable && <Comment />}
                             </template>
                         </div>
                     )
                 ) : (
                     <>
-                        <Comment post={entry} />
+                        <Comment />
                     </>
                 )}
             </div>

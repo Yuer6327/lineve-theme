@@ -43,8 +43,3 @@
 	border-radius: 0;
 }
 
-/* Profile 名字下的主色渐变短线 → 一条灰线（禁紫色渐变） */
-#sidebar .bg-gradient-to-r {
-	background-image: none;
-	background-color: var(--line);
-}

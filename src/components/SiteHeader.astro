@@ -5,21 +5,27 @@ import { LinkPreset, type NavBarLink } from "../types/config";
 import { url } from "../utils/url-utils";
 
 // 主导航沿用 navBarConfig（8 项）；LinkPreset 枚举按 LinkPresets 解析（与 Navbar.astro 一致）。
-const links: NavBarLink[] = navBarConfig.links.map((item: NavBarLink | LinkPreset): NavBarLink =>
-	typeof item === "number" ? LinkPresets[item] : item,
+const links: NavBarLink[] = navBarConfig.links.map(
+	(item: NavBarLink | LinkPreset): NavBarLink =>
+		typeof item === "number" ? LinkPresets[item] : item,
 );
 
-const hrefOf = (link: NavBarLink): string => (link.external ? link.url : url(link.url));
+const hrefOf = (link: NavBarLink): string =>
+	link.external ? link.url : url(link.url);
 
 const currentPath = Astro.url.pathname.replace(/\/+$/, "") || "/";
 const isActive = (link: NavBarLink): boolean => {
 	if (link.external) return false;
 	const target = url(link.url).replace(/\/+$/, "") || "/";
-	return target === "/" ? currentPath === "/" : currentPath === target || currentPath.startsWith(`${target}/`);
+	return target === "/"
+		? currentPath === "/"
+		: currentPath === target || currentPath.startsWith(`${target}/`);
 };
 
 // 手机菜单「页面」：主导航里非外链的条目 + Project 下拉里非外链的子项
-const projectItem = links.find((link) => link.children && link.children.length > 0);
+const projectItem = links.find(
+	(link) => link.children && link.children.length > 0,
+);
 const projectChildren = projectItem?.children ?? [];
 const primaryPages: NavBarLink[] = [
 	...links.filter((link) => !link.children && !link.external),
@@ -31,7 +37,11 @@ const elsewhereLinks: NavBarLink[] = [
 	...projectChildren.filter((child) => child.external),
 	{ name: "RSS", url: url("rss.xml"), external: true },
 	{ name: "Sitemap", url: url("sitemap-index.xml"), external: true },
-	...profileConfig.links.map((link) => ({ name: link.name, url: link.url, external: true })),
+	...profileConfig.links.map((link) => ({
+		name: link.name,
+		url: link.url,
+		external: true,
+	})),
 ];
 
 // 无 JS 时的页面链接（至少 关于 / 友链 / 说说 / Issues / 全部项目 / RSS）

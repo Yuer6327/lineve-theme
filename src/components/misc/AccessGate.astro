@@ -1,5 +1,6 @@
 ---
 import { type PostAccessData, sealPostHtml } from "@utils/post-access";
+
 // 文章访问控制门禁（frontmatter `access: login` 或 `access: [用户, ...]`）。
 // 构建期把渲染后的正文 HTML 加密进 public/vault/（文件名含密钥指纹，缓存安全），
 // 页面只输出占位卡；客户端凭统一登录会话向 /api/post-access 换取密钥后本地解密注入。

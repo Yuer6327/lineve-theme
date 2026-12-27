@@ -24,7 +24,7 @@ export interface CachedGeoPoint extends GeoPoint {
 }
 
 export const GEO_CACHE_KEY = "weather-geo-v2";
-export const GEO_CACHE_TTL = 6 * 60 * 60 * 1000;
+export const GEO_CACHE_TTL: number = 6 * 60 * 60 * 1000;
 
 const GEOCODING_API = "https://geocoding-api.open-meteo.com/v1/search";
 const LOCAL_GEO_ROUTE = "/api/geo";
@@ -236,7 +236,7 @@ export function resolveWeatherStart(
 	cachedGeo: CachedGeoPoint | null,
 	autoLocate: boolean,
 ): WeatherStartPlan {
-	if (cachedGeo && cachedGeo.precise) return "precise-cache";
+	if (cachedGeo?.precise) return "precise-cache";
 	return autoLocate ? "auto" : "settings";
 }
 

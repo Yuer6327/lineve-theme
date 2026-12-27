@@ -3,20 +3,24 @@ import path from "node:path";
 import { unified } from "@astrojs/markdown-remark";
 import sitemap from "@astrojs/sitemap";
 import svelte from "@astrojs/svelte";
-import tailwind from "@astrojs/tailwind";
 import { pluginCollapsibleSections, pluginCollapsibleSectionsTexts } from "@expressive-code/plugin-collapsible-sections";
 import { pluginLineNumbers } from "@expressive-code/plugin-line-numbers";
 import swup from "@swup/astro";
+import tailwindcss from "@tailwindcss/vite";
 import expressiveCode from "astro-expressive-code";
 import icon from "astro-icon";
 import { defineConfig } from "astro/config";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
 
 import rehypeAutolinkHeadings from "rehype-autolink-headings";
 import rehypeComponents from "rehype-components"; /* Render the custom directive content */
 import rehypeKatex from "rehype-katex";
 import rehypeSlug from "rehype-slug";
+// remark-directive 锁在 3.x：4.0 起指令名允许以数字开头，正文里 22:47:52、4.5:1 这类
+// 「冒号 + 数字」会被解析成行内指令，渲染成空元素
 import remarkDirective from "remark-directive"; /* Handle directives */
-import remarkGithubAdmonitionsToDirectives from "remark-github-admonitions-to-directives";
+import remarkGithubAdmonitionsToDirectives, { DEFAULT_MAPPING } from "remark-github-admonitions-to-directives";
 import remarkMath from "remark-math";
 import remarkSectionize from "remark-sectionize";
 import { expressiveCodeConfig } from "./src/config.ts";
@@ -34,6 +38,25 @@ import { remarkNormalizeHeadings } from "./src/plugins/remark-normalize-headings
 import { rehypeMermaid } from "./src/plugins/rehype-mermaid.mjs";
 import { remarkMathGraph } from "./src/plugins/remark-mathgraph.js";
 import { pluginCustomCopyButton } from "./src/plugins/expressive-code/custom-copy-button.js";
+
+// 修复 Shiki 4.8.2 的索引遗漏：elixir 语法把 elixir-heex 声明为懒加载嵌入语言，
+// 语法文件 dist/langs/elixir-heex.mjs 也存在，但 shiki/langs 的 bundledLanguages 表里漏了这个键。
+// 只要文章里出现 ```markdown 代码块（如 Demo.md），Expressive Code 递归加载 markdown → elixir → elixir-heex
+// 时就会因索引查不到而打印 WARN。把 elixir-heex 显式放进 langs 即可正常注册并消除警告。
+// 依赖 Node >=22.12 的 require(esm)（package.json engines 已要求 >=22.23.4）；
+// 若未来 shiki 改内部目录导致读取失败，降级为不注入该语言（仅恢复嵌入高亮警告），不阻断整站构建。
+let elixirHeexLangs = [];
+try {
+	const astroConfigRequire = createRequire(import.meta.url);
+	const ecRequire = createRequire(astroConfigRequire.resolve("astro-expressive-code"));
+	const coreRequire = createRequire(ecRequire.resolve("@expressive-code/core"));
+	const shikiPkgDir = dirname(createRequire(coreRequire.resolve("@expressive-code/plugin-shiki")).resolve("shiki/package.json"));
+	const elixirHeexLangExport = astroConfigRequire(join(shikiPkgDir, "dist", "langs", "elixir-heex.mjs"));
+	const rawLangs = elixirHeexLangExport.default ?? elixirHeexLangExport;
+	elixirHeexLangs = Array.isArray(rawLangs) ? rawLangs : [rawLangs];
+} catch (err) {
+	console.warn("[config] Failed to preload shiki elixir-heex grammar, skipping custom lang:", err?.message || err);
+}
 
 // 折叠代码段的摘要走中文（插件默认是 “X collapsed lines”）
 pluginCollapsibleSectionsTexts.addLocale("zh-CN", { collapsedLines: "{lineCount} 行已折叠" });
@@ -143,9 +166,6 @@ export default defineConfig({
 		enabled: false,
 	},
 	integrations: [
-		tailwind({
-			nesting: true,
-		}),
 		swup({
 			theme: false,
 			animationClass: "transition-swup-", // see https://swup.js.org/options/#animationselector
@@ -174,6 +194,9 @@ export default defineConfig({
 			},
 		}),
 		expressiveCode({
+			shiki: {
+				langs: elixirHeexLangs,
+			},
 			// 浅色模式用 min-dark、深色模式用 github-dark-dimmed：代码块在两种页面里都是
 			// 深色墨块（--code-bg），浅底语法主题会不可读。切换由 html.dark 驱动（含「跟随系统」），
 			// 不再使用 prefers-color-scheme 媒体查询。
@@ -259,7 +282,13 @@ export default defineConfig({
 				remarkMath,
 				remarkReadingTime,
 				remarkExcerpt,
-				remarkGithubAdmonitionsToDirectives,
+				// 插件 v1 把 IMPORTANT → warning、CAUTION → danger（站点无 danger 组件，会输出裸 <danger>），
+				// v2 默认改成 info / danger（站点同样不认）。站点的提示块组件支持 important / caution，
+				// 这里把它们映射到 important / caution，其余沿用 DEFAULT_MAPPING。
+				[
+					remarkGithubAdmonitionsToDirectives,
+					{ mapping: { ...DEFAULT_MAPPING, IMPORTANT: "important", CAUTION: "caution" } },
+				],
 				remarkDirective,
 				remarkMermaid,
 				remarkMathGraph,
@@ -315,6 +344,7 @@ export default defineConfig({
 		}),
 	},
 	vite: {
+		plugins: [tailwindcss()],
 		build: {
 			// Vite 8 默认用 lightningcss 压缩 CSS，对 stylus 编译产物校验过严导致构建失败
 			// 切回 esbuild 保持与 Astro 6 一致的压缩行为

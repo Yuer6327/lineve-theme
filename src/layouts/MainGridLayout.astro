@@ -1,13 +1,12 @@
 ---
 import Footer from "@components/Footer.astro";
-import SideBar from "@components/widget/SideBar.astro";
 import SiteHeader from "@components/SiteHeader.astro";
+import SideBar from "@components/widget/SideBar.astro";
 import type { MarkdownHeading } from "astro";
 import Layout from "./Layout.astro";
 
 interface Props {
 	title?: string;
-	banner?: string;
 	description?: string;
 	lang?: string;
 	setOGTypeArticle?: boolean;
@@ -21,7 +20,6 @@ interface Props {
 
 const {
 	title,
-	banner,
 	description,
 	lang,
 	setOGTypeArticle,
@@ -31,7 +29,7 @@ const {
 } = Astro.props;
 ---
 
-<Layout title={title} banner={banner} description={description} lang={lang} setOGTypeArticle={setOGTypeArticle} ogImage={ogImage} hasComment={hasComment} hasMath={hasMath}>
+<Layout title={title} description={description} lang={lang} setOGTypeArticle={setOGTypeArticle} ogImage={ogImage} hasComment={hasComment} hasMath={hasMath}>
 	<slot slot="head" name="head"></slot>
 
 	<a class="skip" href="#swup-container">跳到正文</a>

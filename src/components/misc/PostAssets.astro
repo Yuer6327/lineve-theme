@@ -1,7 +1,7 @@
 ---
-import { Icon } from "astro-icon/components";
 import fs from "node:fs";
 import path from "node:path";
+import { Icon } from "astro-icon/components";
 
 interface AssetItem {
 	fileName: string;
@@ -17,8 +17,8 @@ function formatFileSize(bytes: number): string {
 		Math.floor(Math.log(bytes) / Math.log(1024)),
 		units.length - 1,
 	);
-	const value = bytes / Math.pow(1024, i);
-	return (i === 0 ? Math.round(value) : value.toFixed(1)) + " " + units[i];
+	const value = bytes / 1024 ** i;
+	return `${i === 0 ? Math.round(value) : value.toFixed(1)} ${units[i]}`;
 }
 
 function getExt(filename: string): string {
@@ -44,7 +44,7 @@ const items: AssetItem[] = assets
 				fileName: path.basename(normalized),
 				extension: getExt(normalized),
 				sizeDisplay: formatFileSize(stat.size),
-				url: "/" + normalized,
+				url: `/${normalized}`,
 			};
 		} catch {
 			console.warn(
