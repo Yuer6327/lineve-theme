@@ -28,7 +28,7 @@ Lineve 是一个为中文写作者准备的个人博客主题：安静、克制�
 
 **版式与阅读**
 
-- 重做视觉与字体：`src/styles/qijv/tokens.css` 的 `--accent` 提供固定清华紫，界面采用灰阶、1px 实线与 0 圆角，无阴影、渐变或毛玻璃；正文与标题用衬线字体，代码用本地 JetBrains Mono。顶部横幅、取色器和 Roboto 被移除，`siteConfig.banner`、`themeColor.hue` 保留但不再生效。
+- 重做视觉与字体：`src/styles/qijv/tokens.css` 的 `--accent` 提供固定深紫色（#660974），界面采用灰阶、1px 实线与 0 圆角，无阴影、渐变或毛玻璃；正文与标题用衬线字体，代码用本地 JetBrains Mono。顶部横幅、取色器和 Roboto 被移除，`siteConfig.banner`、`themeColor.hue` 保留但不再生效。
 - 新页头整合站名、`siteConfig.tagline` 副题、导航及搜索 / 主题 / 菜单；`navBarConfig.links` 的 `children` 支持下拉子菜单，窄屏菜单分为「页面 / 工具 / 主题 / 别处」，禁用 JS 仍有可用导航。
 - 首页以第一篇公开文章为主打，其余文章采用紧凑行列表与分页；`description` 按首个句号、问号或叹号拆成引句与导语，引句最多 60 个字符，超出加省略号。
 - 宽屏侧栏随页面滚动、内容少时吸顶，文章页收成支持键盘的右缘抽屉，窄屏内联；标签与分类按文章数排序，超过三行默认折叠、可展开。归档与关于页增加统一页头，另新增自定义 404 页和含版权、RSS、Sitemap、回到顶部的精简页脚。

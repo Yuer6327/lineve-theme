@@ -1,9 +1,11 @@
+import type { LIGHT_DARK_MODE } from "../types/config";
+
 export const PAGE_SIZE = 8;
 
 export const LIGHT_MODE = "light",
 	DARK_MODE = "dark",
 	AUTO_MODE = "auto";
-export const DEFAULT_THEME: "dark" = DARK_MODE;
+export const DEFAULT_THEME: LIGHT_DARK_MODE = DARK_MODE;
 
 // Banner height unit: vh
 export const BANNER_HEIGHT = 35;
