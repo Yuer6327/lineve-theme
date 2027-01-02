@@ -271,7 +271,7 @@ import {
 	// ClickScrollPlugin
 } from 'overlayscrollbars';
 import {getHue, getStoredTheme, setHue, setTheme} from "../utils/setting-utils";
-import { commentConfig } from '../config';
+import { commentConfig, siteConfig } from '../config';
 import { installGithubImageRescue, resolveGithubAvatar } from '../scripts/img-rescue';
 import { installGithubCards } from '../scripts/github-card';
 import { githubChartRoutes, parseGithubAvatarUrl } from '../scripts/github-routes';
@@ -594,6 +594,9 @@ function mountTwikoo(tcomment: HTMLElement) {
 			envId: envId,
 			el: '#tcomment',
 			path: path,
+			// Twikoo 默认跟随 navigator.language：Firefox(en-US) 显示英文、Chrome(zh-CN) 显示中文。
+			// 站点是中文站，显式传站点语言，保证两种内核界面一致。
+			lang: siteConfig.lang.replace('_', '-'),
 			onCommentLoaded: () => {
 				// 服务端已按质量序返回，这里是「加载更多」后的兜底重排
 				if (useProxy) (window as any).__tkApplyQualitySort?.();
@@ -838,10 +841,12 @@ async function generateFingerprint() {
 	try {
 		const gl = document.createElement('canvas').getContext('webgl');
 		if (gl) {
-			const debugInfo = gl.getExtension('WEBGL_debug_renderer_info');
-			if (debugInfo) {
-				components.push(String(gl.getParameter(debugInfo.UNMASKED_RENDERER_WEBGL)));
-			}
+			// WEBGL_debug_renderer_info 已被 Firefox 标记为废弃并在控制台打警告，改用标准
+			// RENDERER/VENDOR；对指纹的区分度足够，且不会因隐私保护被拦。
+			const renderer = gl.getParameter(gl.RENDERER);
+			const vendor = gl.getParameter(gl.VENDOR);
+			if (renderer) components.push(String(renderer));
+			if (vendor) components.push(String(vendor));
 		}
 	} catch (e) { /* ignore */ }
 	const data = components.join('|||');
