@@ -813,56 +813,27 @@ function initTwikoo() {
 }
 
 // ===================== 文章反应功能 =====================
-async function generateFingerprint() {
-	const components = [
-		navigator.userAgent,
-		screen.width + 'x' + screen.height,
-		String(screen.colorDepth),
-		String(new Date().getTimezoneOffset()),
-		navigator.language,
-		String(navigator.hardwareConcurrency || ''),
-		String((navigator as any).deviceMemory || ''),
-	];
-	try {
-		const canvas = document.createElement('canvas');
-		canvas.width = 200;
-		canvas.height = 50;
-		const ctx = canvas.getContext('2d');
-		if (ctx) {
-			ctx.textBaseline = 'top';
-			ctx.font = '14px Arial';
-			ctx.fillStyle = '#f60';
-			ctx.fillRect(125, 1, 62, 20);
-			ctx.fillStyle = '#069';
-			ctx.fillText('fingerprint', 2, 15);
-			components.push(canvas.toDataURL());
-		}
-	} catch (e) { /* ignore */ }
-	try {
-		const gl = document.createElement('canvas').getContext('webgl');
-		if (gl) {
-			// WEBGL_debug_renderer_info 已被 Firefox 标记为废弃并在控制台打警告，改用标准
-			// RENDERER/VENDOR；对指纹的区分度足够，且不会因隐私保护被拦。
-			const renderer = gl.getParameter(gl.RENDERER);
-			const vendor = gl.getParameter(gl.VENDOR);
-			if (renderer) components.push(String(renderer));
-			if (vendor) components.push(String(vendor));
-		}
-	} catch (e) { /* ignore */ }
-	const data = components.join('|||');
-	const hashBuffer = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(data));
-	return Array.from(new Uint8Array(hashBuffer))
-		.map(b => b.toString(16).padStart(2, '0'))
-		.join('');
+// 访客身份不再从设备特征推导（canvas/WebGL/UA 等既涉及隐私，又可能因同型号设备撞车）；
+// 首次访问时生成随机 64 位十六进制值存入 localStorage，后续访问复用同一值。
+function generateFingerprint(): string {
+	const bytes = new Uint8Array(32);
+	globalThis.crypto.getRandomValues(bytes);
+	return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-async function getFingerprint() {
-	let fp = localStorage.getItem('reactions_fp');
-	if (!fp) {
-		fp = await generateFingerprint();
+let memoryFingerprint: string | null = null;
+
+async function getFingerprint(): Promise<string> {
+	try {
+		const stored = localStorage.getItem('reactions_fp');
+		if (stored) return stored;
+		const fp = generateFingerprint();
 		localStorage.setItem('reactions_fp', fp);
+		return fp;
+	} catch {
+		// 隐私模式或存储被禁用：同一页面内复用内存身份
+		return (memoryFingerprint ??= generateFingerprint());
 	}
-	return fp;
 }
 
 // 反应数量同时写进可见计数和 aria-describedby 关联的隐藏描述（读屏用户可听到动态数量）
